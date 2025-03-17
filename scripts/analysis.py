@@ -16,7 +16,6 @@ import matplotlib.colors
 import pandas as pd
 import seaborn as sns
 from natsort import natsort_keygen
-import openpyxl
 
 
 def get_files(mypath: str) -> list:
@@ -58,7 +57,8 @@ def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool) -> di
                     "YP_009137135.1": "RS1", "YP_009137136.1": "US1", "YP_009137137.1": "US2", "YP_009137138.1": "US3", "YP_009137139.1": "US4",
                     "YP_009137140.1": "US5", "YP_009137141.1": "US6", "YP_009137142.1": "US7", "YP_009137143.1": "US8", "YP_009137144.1": "US8A",
                     "YP_009137145.1": "US9", "YP_009137146.1": "US10", "YP_009137147.1": "US11", "YP_009137148.1": "US12", "YP_009137149.1": "US13",
-                    "YP_009137133.1": "RL2"}
+                    "YP_009137133.1": "RL2", "YP_009137089.1 | YP_009137091.1": "UL15|UL17", "YP_009137075.1 | YP_009137076.1": "UL1|UL2",
+                    "YP_009137100.1 | YP_009137101.1": "UL26|UL26.5", "YP_009137089.1 | YP_009137090.1": "UL15|UL16"}
 
     data_dict = {}
 
@@ -225,39 +225,36 @@ def plot_counts_per_rep(sample_list: dict, ax: plt.axes, concentration: str, col
 
     # Plot histogram for counts (mean)
     ax.hist(bins[:-1], bins, weights=all_counts.mean(axis=0), histtype='bar', density=False, color=color,
-               alpha=0.6,
+               alpha=0.6, linewidth=2,
+
                label=f'{concentration} histogram')
 
     # plot curve and/or quantil
     if return_quantil or quantil is not None:
         if return_quantil:
             pdf, quantil = calculate_pdf(all_counts, bins)
-            ax.plot(bins[:-1], pdf[0], linestyle='-', linewidth=0.5, color=color,
+            ax.plot(bins[:-1], pdf[0], linestyle='-', linewidth=1, color=color,
                        label="mean pdf")  # PDF aligned with histogram bins
 
             ax.fill_between(bins[:-1], pdf[0] - pdf[1], pdf[0] + pdf[1], color=color,
                                alpha=0.1)  # Shade the std dev area
         # plot quantile and stdv
-        ax.axvline(x=np.mean(quantil[0]), color='black', linestyle='--', linewidth=0.9,
+        ax.axvline(x=np.mean(quantil[0]), color='black', linestyle='--', linewidth=1,
                    label=f'95th percentile: {quantil[0]:.2f} ± {quantil[1]:.2f}')
 
-        ax.fill_betweenx(
-            y=[0, ax.get_ylim()[1]],
-            x1=quantil[0] - quantil[1],
-            x2=quantil[0] + quantil[1],
-            color='black', alpha=0.2)
+
 
     # Format axis
-    ax.set_xlabel('variant frequency difference to reference (bin size 0.02)')
+    ax.set_xlabel('variant frequency difference to reference (bin size 0.001)')
     ax.set_xlim([0, 1])
-    ax.set_ylim(ymin=0)
+    ax.set_ylim(0, 12)
     ax.set_ylabel('mean counts of mutations per replicate')
     ymin, ymax = ax.get_ylim()
     ax.set_yticks(np.arange(np.floor(ymin), np.ceil(ymax) + 1, 2))
 
 
     # Customize the plot labels and legend
-    ax.legend(frameon=False)
+    ax.legend(frameon=False, loc="upper right")
 
     return quantil
 
@@ -294,7 +291,7 @@ def plot_scatter(sample_list: dict, ax: plt.axes, color: str, quantil: tuple):
             y=af_group,
             x=group,
             color=transparent_color,
-            size=3,
+            size=6,
             jitter=True,  # no overlays
             ax=ax,
         )
@@ -321,7 +318,6 @@ def plot_scatter(sample_list: dict, ax: plt.axes, color: str, quantil: tuple):
     )
 
 
-# bar chart for mean mutations per gene over replicates
 def mean_mutations_per_gene(sample_list: dict, concentration: str, threshold: float):
     """
 
@@ -418,79 +414,9 @@ def sort_and_map_colors(df, color_list, concentration_column):
     return df_sorted
 
 
-def Mutaions_list_to_compare_published(sample_list, threshold):
-    """
-
-    :param sample_list:
-    :param threshold:
-    :return:
-    """
-
-    UL23_mutations = []
-    UL30_mutations = []
-
-    for replicate_index, replicate in enumerate(sample_list):  # Enumerate for index tracking
-        for mutation in replicate.values():
-            # Use .get() to avoid KeyError if 'AF_diff' or 'protein' is missing
-            if mutation.get('AF_diff', 0) <= threshold:  # Default to 0 if 'AF_diff' is missing
-                continue
-            if mutation.get('protein') == 'NONE':  # Skip if 'protein' is 'NONE'
-                continue
-            protein = mutation.get('protein')
-            if mutation.get("protein") == "UL23":
-                as_mutation = mutation.get("as mutation")  # Get the 'effect' value
-                if mutation:  # Ensure 'effect' is not None or missing
-                    UL23_mutations.append(as_mutation)
-            if mutation.get("protein") == "UL30":
-                as_mutation = mutation.get("as mutation")  # Get the 'effect' value
-                if as_mutation:  # Ensure 'effect' is not None or missing
-                    UL30_mutations.append(as_mutation)
-    return UL23_mutations, UL30_mutations
-def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
-    """
-    Analyses passage 1 per virus
-    :param virus_path: path to virus subfolder
-    :param cutoff: variant freq cutoff
-    """
-
-    virus_name = os.path.basename(os.path.normpath(virus_path))
-    reference_path = f"data/references/{virus_name}.tabular"
-
-    # Global settings for fonts
-    plt.rcParams.update({
-        'font.family': 'Arial',  # Set font to Arial
-        'font.size': 12,  # Set font size to 10
-        'axes.titlesize': 12,  # Title font size
-        'axes.labelsize': 12,  # Axes label font size
-        'xtick.labelsize': 12,  # X-tick label size
-        'ytick.labelsize': 12,  # Y-tick label size
-        'legend.fontsize': 12,  # Legend font size
-    })
-
-    # define colors and concentrations
-    color_list = ['#808080', '#FF0080', '#55AAAA']
-    concentrations = ['0_uM', '4_uM', '62_uM']
-
-    print(f'Analysing passage 1 of {virus_name}')
-
-    # read files
-    virus_dictionary = create_virus_dictionary(
-        virus_path=virus_path,
-        reference_path=reference_path,
-        cutoff=cutoff,
-        filter_as_effect=True,
-    )
-    # determine number of subplots
-    number_of_subplots = -1
-    for dictionary in virus_dictionary:
-        if not dictionary:
-            continue
-        number_of_subplots += 1
-
-    # Analyse freq distributions
-    print(f'\t- Creating frequency plot')
+def frequency_plot(number_of_subplots, concentrations, color_list, virus_dictionary, virus_name):
     # generate plot for histogram
-    fig, axes = plt.subplots(nrows=number_of_subplots, ncols=2, width_ratios=[7, 3])
+    fig, axes = plt.subplots(nrows=number_of_subplots, ncols=2, width_ratios=[5, 5])
 
     # iteration through concentration folders
     for idx, (concentration, color) in enumerate(zip(concentrations, color_list)):
@@ -503,33 +429,32 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
             continue
 
         # Histogramm
-        quantil = plot_counts_per_rep(
+        quantile = plot_counts_per_rep(
             sample_list=sample_list,
             ax=ax_counts,
             concentration=concentration,
             color=color,
-            bin_size=0.005,
+            bin_size=0.0018,
             return_quantil=True if concentration == '0_uM' else False,
-            quantil=quantil if concentration != '0_uM' else None,
+            quantil=quantile if concentration != '0_uM' else None,
         )
 
         # Violinplot
-        plot_scatter(sample_list=sample_list, ax=ax_violin, color=color, quantil=quantil)
+        plot_scatter(sample_list=sample_list, ax=ax_violin, color=color, quantil=quantile)
         # Format concentration name (replace underscores and u)
         formatted_concentration = concentration.replace('_', ' ').replace('u', 'µ')
         ax_counts.set_title(f"{formatted_concentration} ", loc="left", fontweight="bold", fontsize=14)
 
     # no frame
-
     sns.despine()
     fig.set_size_inches(9, 4*number_of_subplots)
     plt.tight_layout()
     plt.savefig(f'output/{virus_name}_freq_histo.pdf', bbox_inches="tight")
 
+    return quantile
 
-    # Analyse and plot counts per gene
-    print(f'\t- Analysing counts per gene')
-    # Mutations per gene plot
+
+def mutations_per_gene(concentrations, color_list, virus_dictionary, quantile, virus_name):
     df_list = []
 
     # iteration through concentration folders
@@ -540,7 +465,9 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
         # generate a df with gene and mean counts per gene and replicate
         df_list.append(mean_mutations_per_gene(sample_list=sample_list,
                                                     concentration=concentration,
-                                                    threshold=quantil[0])
+                                                    threshold=quantile[0],
+                                                    )
+
                        )
     final_df = pd.concat(df_list)
     # sorts via gene and adds color information to df
@@ -550,7 +477,7 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
     color_dict = {concentration: color for concentration, color in
                   zip(df_sorted['concentration'].unique(), df_sorted['color'].unique())}
 
-    plt.figure(figsize=(6, 0.6 * len(df_sorted)))
+    plt.figure(figsize=(5, 0.3 * len(df_sorted)))
 
     # Barplot erstellen
     ax = sns.barplot(
@@ -561,24 +488,21 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
         hue='concentration',
         hue_order=hue_order,
         alpha=0.7,
-        width=0.3
+        width=0.7
     )
 
     # Sortiere den DataFrame explizit nach 'Protein' und 'hue_order'
     sorted_df = df_sorted.sort_values(by=['Protein', 'concentration'], key=lambda col: col.map(
         {k: v for v, k in enumerate(hue_order)} if col.name == 'concentration' else col))
-
     # Iteriere über die gezeichneten Balken und zugeordnete Datenzeilen
     for bar, (_, row) in zip(ax.patches, sorted_df.iterrows()):
         # Koordinaten des aktuellen Balkens
         x = bar.get_width()
         y = bar.get_y() + bar.get_height() / 2
-
         # Beschriftung erstellen
         replicates = row['Replicates Found']
         total_replicates = row['Total Replicates']
         label = f"{replicates}/{total_replicates}"
-
         # Text hinzufügen
         ax.text(
             x + 0.02,
@@ -586,7 +510,7 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
             label,
             va='center',
             ha='left',
-            fontsize=10,
+            fontsize=8,
             color='black'
         )
 
@@ -594,6 +518,7 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
     handles, labels = ax.get_legend_handles_labels()
     labels = [x.replace('_', ' ').replace('u', 'µ') for x in labels]
     sns.despine()
+
     plt.legend(framealpha=0.7,
                loc="upper right",
                frameon=False,
@@ -603,19 +528,20 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
     plt.xlabel('mean mutations count')
     plt.ylabel('gene')
     plt.tight_layout()
+    plt.xlim(0, 3)
 
     plt.savefig(f'output/{virus_name}_counts_per_gene.pdf', bbox_inches="tight")
 
-    table_of_published_mutations_path = "data/S3.xlsx"
-    table_of_published_mutations = pd.ExcelFile(table_of_published_mutations_path)
-# iteration through concentration folders
+
+def compare_with_published(concentrations, color_list, virus_dictionary, quantile, table_of_published_mutations, virus_name):
+    # iteration through concentration folders
     for idx, (concentration, color) in enumerate(zip(concentrations, color_list)):
 
 
         sample_list = virus_dictionary[concentration]
         if not sample_list:
             continue
-        mutations = Mutaions_list_to_compare_published(sample_list, quantil[0])
+        mutations = Mutaions_list_to_compare_published(sample_list, quantile[0])
         # Stelle sicher, dass mutations als Liste vorliegt
         mutations = list(mutations)  # Falls mutations als Tuple kommt, wandeln wir es in eine Liste um.
         # Ersetze 'fsX' durch 'frameshift' in beiden Listen
@@ -677,3 +603,75 @@ def analyse_and_plot_passage_1_per_virus(virus_path, cutoff):
 
         # Speichern der UL30-Tabelle
         ul30_output_df.to_excel(ul30_output_path, index=False)
+
+
+def compare_virus_keys(virus_dictionary: dict, output_path: str):
+    """
+    Compares the keys of all virus samples with the reference dictionary and saves results to .txt files,
+    including protein and effect information.
+
+    :param virus_dictionary: Dictionary containing reference and all sample dictionaries
+    :param output_path: Path where the output .txt files will be saved
+    """
+    reference = virus_dictionary['reference']  # Reference dictionary
+    reference_keys = set(reference.keys())  # Extract reference mutation keys
+    all_sample_entries = []  # List to collect sample mutations
+
+    # Collect all sample mutations with additional metadata
+    for concentration, samples in virus_dictionary.items():
+        if concentration == 'reference':
+            continue  # Skip reference itself
+        for sample in samples:  # Each concentration contains a list of sample dictionaries
+            for mutation, data in sample.items():
+                protein = data.get("protein", "Unknown")
+                effect = data.get("effect", "Unknown")
+                all_sample_entries.append((mutation, protein, effect))
+
+    # Convert to DataFrame
+    all_sample_df = pd.DataFrame(all_sample_entries, columns=["Mutation", "Protein", "Effect"])
+
+    # Identify found and missing mutations
+    all_sample_df["Status"] = all_sample_df["Mutation"].apply(
+        lambda x: "Found in Reference" if x in reference_keys else "Missing from Reference"
+    )
+
+    # Separate into found and missing mutations
+    found_df = all_sample_df[all_sample_df["Status"] == "Found in Reference"]
+    missing_df = all_sample_df[all_sample_df["Status"] == "Missing from Reference"]
+
+    # Save results
+    found_df.to_csv(f"{output_path}/found_mutations.txt", sep="\t", index=False)
+    missing_df.to_csv(f"{output_path}/missing_mutations.txt", sep="\t", index=False)
+
+    print(f"Saved found mutations to {output_path}/found_mutations.txt")
+    print(f"Saved missing mutations to {output_path}/missing_mutations.txt")
+
+
+def Mutaions_list_to_compare_published(sample_list, threshold):
+    """
+
+    :param sample_list:
+    :param threshold:
+    :return:
+    """
+
+    UL23_mutations = []
+    UL30_mutations = []
+
+    for replicate_index, replicate in enumerate(sample_list):  # Enumerate for index tracking
+        for mutation in replicate.values():
+            # Use .get() to avoid KeyError if 'AF_diff' or 'protein' is missing
+            if mutation.get('AF_diff', 0) <= threshold:  # Default to 0 if 'AF_diff' is missing
+                continue
+            if mutation.get('protein') == 'NONE':  # Skip if 'protein' is 'NONE'
+                continue
+            protein = mutation.get('protein')
+            if mutation.get("protein") == "UL23":
+                as_mutation = mutation.get("as mutation")  # Get the 'effect' value
+                if mutation:  # Ensure 'effect' is not None or missing
+                    UL23_mutations.append(as_mutation)
+            if mutation.get("protein") == "UL30":
+                as_mutation = mutation.get("as mutation")  # Get the 'effect' value
+                if as_mutation:  # Ensure 'effect' is not None or missing
+                    UL30_mutations.append(as_mutation)
+    return UL23_mutations, UL30_mutations
