@@ -7,8 +7,6 @@ Here will be some info about this script in the future!
 
 # import libs
 import os
-from os import listdir
-from os.path import isfile, join, isdir
 import numpy as np
 from scipy.stats import expon
 import matplotlib.pyplot as plt
@@ -17,20 +15,8 @@ import pandas as pd
 import seaborn as sns
 from natsort import natsort_keygen
 
-
-def get_files(mypath: str) -> list:
-    """
-    list alignment files
-    :rtype: object
-    """
-    return sorted([f"{mypath}/{f}" for f in listdir(mypath) if isfile(join(mypath, f))])
-
-
-def list_folder_names(folder):
-    """
-    list all subfolders
-    """
-    return [name for name in listdir(folder) if isdir(join(folder, name))]
+# own
+from scripts.helper_functions import get_files, list_folder_names
 
 
 def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool) -> dict:

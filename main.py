@@ -14,28 +14,27 @@
 This code was written by Lena Jaki, as part of her PhD, and Jonas Fuchs.
 """
 
-
-
 # built in
 import os
-import matplotlib as plt
+import shutil
+from os.path import exists, basename
+import matplotlib.pyplot as plt  # ✅ Import at the beginning
 import pandas as pd
 
 # helper script
-from scripts import analysis
+from scripts import seq_analysis, growth_analysis
 
-
-def passage_1():
+def seq_analysis_passage_1(color_list):
     """
     Analysis of HSV-1 passaging experiment in the presence or
     absence of ACV-
     """
-    for folder in os.listdir("data/passage_1"):
-        virus_path = os.path.join("data/passage_1", folder)
+    for folder in os.listdir("data/sequencing_results/passage_1"):
+        virus_path = os.path.join("data/sequencing_results/passage_1", folder)
         if os.path.isdir(virus_path):
             print(f"Analysiere: {virus_path}")
             virus_name = os.path.basename(os.path.normpath(virus_path))
-            reference_path = f"data/references/{virus_name}.tabular"
+            reference_path = f"data/sequencing_results/references/{virus_name}.tabular"
 
             # Global settings for fonts
             plt.rcParams.update({
@@ -54,14 +53,12 @@ def passage_1():
 
             })
 
-            # define colors and concentrations
-            color_list = ['#808080', '#FF0080', '#55AAAA']
             concentrations = ['0_uM', '4_uM', '62_uM']
 
             print(f'Analysing passage 1 of {virus_name}')
 
             # read files
-            virus_dictionary = analysis.create_virus_dictionary(
+            virus_dictionary = seq_analysis.create_virus_dictionary(
                 virus_path=virus_path,
                 reference_path=reference_path,
                 cutoff=0,
@@ -77,57 +74,162 @@ def passage_1():
 
             # Analyse freq distributions
             print(f'\t- Creating frequency plot')
-            quantile = analysis.frequency_plot(number_of_subplots, concentrations, color_list, virus_dictionary, virus_name)
+            quantile = seq_analysis.frequency_plot(number_of_subplots, concentrations, color_list, virus_dictionary,
+                                                   virus_name)
 
             # Analyse and plot counts per gene
             print(f'\t- Analysing counts per gene')
             # Mutations per gene plot
-            analysis.mutations_per_gene(concentrations, color_list, virus_dictionary, quantile, virus_name)
+            seq_analysis.mutations_per_gene(concentrations, color_list, virus_dictionary, quantile, virus_name)
 
             # compare with published mutations and save to file
             table_of_published_mutations = pd.ExcelFile("data/S3.xlsx")
-            analysis.compare_with_published(concentrations, color_list, virus_dictionary, quantile, table_of_published_mutations,
-                                   virus_name)
-
-
+            seq_analysis.compare_with_published(concentrations, color_list, virus_dictionary, quantile,
+                                                table_of_published_mutations,
+                                                virus_name)
 
             ### TOGETHER with Jonas -> move as soon as finished  ####
-            rows = []
-            # Counters and set for mutations evaluated
-            found, not_found, mutations_evaluated = 0, 0, set()
-            # Iterate over each concentration and its replicates
+
+            # Prepare the dictionaries for storing 'found' and 'not found' mutations data
+            found_mutations_details = {'Replicate': [], 'Concentration': [], 'Mutation': [], 'As Mutation': [],
+                                       'Effect': [], 'Protein': [], 'AF_diff': [], 'Ref_AF': []}
+            not_found_mutations_details = {'Replicate': [], 'Concentration': [], 'Mutation': [], 'As Mutation': [],
+                                           'Effect': [], 'Protein': [], 'AF_diff': [], 'Ref_AF': []}
+
+            # Iterate through concentrations and replicates to fill the data
             for concentration in ['0_uM', '4_uM', '62_uM']:
-                for replicate in virus_dictionary[concentration]:
-                    # iterate over mutations within the replicate
+                for replicate_index, replicate in enumerate(virus_dictionary[concentration]):
+                    # Iterate through mutations within each replicate
                     for mutation, mutation_data in replicate.items():
-                        # Only process mutations that exceed the threshold in AF_diff
-                        if mutation_data['AF_diff'] >= quantile[0]:
-                            # Determine if the mutation is found in the reference
-                            found_in_ref = mutation in virus_dictionary['reference']
-                            mutation_data['found_in_ref'] = found_in_ref
+                        mutation_name = replicate.get(mutation, {}).get('as mutation', mutation)
+                        effect = replicate.get(mutation, {}).get('effect',
+                                                                 'N/A')  # Assuming 'effect' is stored in replicate
+                        protein = replicate.get(mutation, {}).get('protein',
+                                                                  'N/A')  # Assuming 'protein' is stored in replicate
 
-                            # Count the mutation only once
-                            if mutation not in mutations_evaluated:
-                                if found_in_ref:
-                                    found += 1
-                                else:
-                                    not_found += 1
-                            mutations_evaluated.add(mutation)
+                        # Extract AF_diff and reference AF values
+                        af_diff = mutation_data.get('AF_diff', 0)
+                        ref_af = virus_dictionary['reference'].get(mutation, {}).get('AF', 0)
 
-                            # Append a new row to the list
-                            rows.append({
-                                'concentration': concentration,
-                                'mutation': mutation,
-                                'protein': mutation_data.get('protein', None),
-                                'AF_diff': mutation_data.get('AF_diff', None),
-                                'found_in_ref': found_in_ref
-                            })
+                        if af_diff >= quantile[0]:
+                            if mutation in virus_dictionary['reference']:
+                                # Add to 'found' mutations
+                                found_mutations_details['Replicate'].append(replicate_index + 1)
+                                found_mutations_details['Concentration'].append(concentration)
+                                found_mutations_details['Mutation'].append(mutation)
+                                found_mutations_details['As Mutation'].append(mutation_name)
+                                found_mutations_details['Effect'].append(effect)
+                                found_mutations_details['Protein'].append(protein)
+                                found_mutations_details['AF_diff'].append(af_diff)
+                                found_mutations_details['Ref_AF'].append(ref_af)
+                            else:
+                                # Add to 'not found' mutations
+                                not_found_mutations_details['Replicate'].append(replicate_index + 1)
+                                not_found_mutations_details['Concentration'].append(concentration)
+                                not_found_mutations_details['Mutation'].append(mutation)
+                                not_found_mutations_details['As Mutation'].append(mutation_name)
+                                not_found_mutations_details['Effect'].append(effect)
+                                not_found_mutations_details['Protein'].append(protein)
+                                not_found_mutations_details['AF_diff'].append(af_diff)
+                                not_found_mutations_details['Ref_AF'].append(ref_af)
 
-            # Create DataFrame from accumulated rows
-            df = pd.DataFrame(rows)
+            # Convert dictionaries to pandas DataFrames
+            df_found_details = pd.DataFrame(found_mutations_details)
+            df_not_found_details = pd.DataFrame(not_found_mutations_details)
+
+            # Save the "Found Mutations" dataframe as a .txt file
+            df_found_details.to_csv(
+                f'Q:\IMMH-T-V-Clinical-Virus-Genomics\Generell stuff\Shared_analysis\HSV_resistance_analysis\output/{virus_name}_found_mutations.txt',
+                sep='\t', index=False)
+
+            # Save the "Not Found Mutations" dataframe as a .txt file
+            df_not_found_details.to_csv(
+                f'Q:\IMMH-T-V-Clinical-Virus-Genomics\Generell stuff\Shared_analysis\HSV_resistance_analysis\output/{virus_name}_not_found_mutations.txt',
+                sep='\t', index=False)
+
+            # Define colors for AF Diff per concentration
+            af_diff_colors = {'0_uM': '#808080', '4_uM': '#FF0080', '62_uM': '#55AAAA'}
+            af_ref_color = 'gainsboro'  # Standard color for AF Ref
+
+            # Combine found and not found DataFrames
+            df_found_details['Status'] = 'Found'
+            df_not_found_details['Status'] = 'Not Found'
+            df_combined = pd.concat([df_found_details, df_not_found_details])
+
+            # Group by 'Protein' and 'As Mutation' to get the mean AF values
+            df_grouped = df_combined.groupby(['Concentration', 'Status', 'Protein', 'As Mutation'], as_index=False)[
+                ['AF_diff', 'Ref_AF']].mean()
+
+            # Convert Ref_AF to negative for stacking effect
+            df_grouped['Ref_AF'] = -df_grouped['Ref_AF']
+
+            # Set the plot size and style
+            plt.figure(figsize=(18, 10))
+            sns.set(style="whitegrid")
+
+            # Define colors for AF Diff per concentration
+            af_diff_colors = {'0_uM': '#808080', '4_uM': '#FF0080', '62_uM': '#55AAAA'}
+            af_ref_color = 'gainsboro'  # Standard color for AF Ref
+
+            # Loop over concentrations to create subplots
+            concentrations = ['0_uM', '4_uM', '62_uM']
+            for i, concentration in enumerate(concentrations):
+                # Create a subplot for each concentration
+                ax = plt.subplot(2, 3, i + 1)
+
+                # Filter data based on concentration
+                df_conc = df_grouped[df_grouped['Concentration'] == concentration]
+
+                # Filter for 'Found' and 'Not Found' status separately
+                df_found = df_conc[df_conc['Status'] == 'Found']
+                df_not_found = df_conc[df_conc['Status'] == 'Not Found']
+
+                # Plot for Found Mutations (AF_diff positive, AF_ref negative)
+                ax.barh(df_found['Protein'] + '-' + df_found['As Mutation'], df_found['AF_diff'],
+                        color=af_diff_colors[concentration], label='AF_diff')
+                ax.barh(df_not_found['Protein'] + '-' + df_not_found['As Mutation'], -df_not_found['Ref_AF'],
+                        color=af_ref_color, label='Ref_AF')
+
+                # Add labels and titles
+                ax.set_title(f'{concentration} - Found and Not Found Mutations')
+                ax.set_xlabel('AF_diff (positive) and Ref_AF (negative)')
+                ax.set_ylabel('Protein - As Mutation')
+
+                # Set y-axis labels to be more readable
+                ax.tick_params(axis='y', labelrotation=0)
+
+                # Add a legend
+                ax.legend()
+
+            # Adjust layout
+            plt.tight_layout()
+            plt.show()
+
+            # Save the plot to a PDF file
+            # output_dir = Path(
+            #   r"Q:\IMMH-T-V-Clinical-Virus-Genomics\Generell stuff\Shared_analysis\HSV_resistance_analysis\output")
+            # plt.savefig(output_dir / f"{virus_name}_mutation_plots.pdf", bbox_inches="tight")
 
             ############ end #################
 
+#color_def = ['slategrey', 'cadetblue', 'peru']
 
 if __name__ == '__main__':
-    passage_1()
+    # define global colors for mock, 4, 62 µM
+    color_def = ['#808080', '#FF0080', '#55AAAA']
+
+    # create dir structure
+    print('Creating output dir structure.')
+    output_dir = 'output_2'
+    if exists(output_dir):
+        shutil.rmtree(output_dir)
+    os.makedirs(output_dir)
+    for sub_dir in ['growth', 'seq_analysis', 'exported_data']:
+        os.makedirs(os.path.join(output_dir, sub_dir))
+
+    # analyse viral growth for passage 1
+    print('Analysing viral growth and IC50 for passage 1 and:')
+    for fdir in ['data/growth_kinetics/passage_1/resistant', 'data/growth_kinetics/passage_1/sensitive']:
+        print(f'\t...{basename(fdir)} isolates')
+        growth_analysis.growth_and_ic50(fdir, color_def, f'{output_dir}/growth')
+    seq_analysis_passage_1(color_def)

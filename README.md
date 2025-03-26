@@ -25,6 +25,6 @@ To reproduce the analysis (requires: python3.11), clone this repo and:
 ```shell
 cd BCR_analysis
 pip install -r requirements.txt
-python3 analysis.py
+python3 seq_analysis.py
 ```
 
