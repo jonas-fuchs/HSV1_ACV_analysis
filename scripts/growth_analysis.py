@@ -2,6 +2,7 @@
 Functions to plot and analyse viral growth
 """
 
+import re
 import numpy as np
 import seaborn as sns
 from matplotlib.patches import Rectangle, Patch
@@ -12,7 +13,51 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 
-def growth_and_ic50(folder: str, color_def: list, outdir: str) -> None:
+def parental_IC50(path, outdir):
+    """
+    plot IC50 of the parental strain
+    """
+    IC50 = pd.read_csv(path, sep='\t', header=0, index_col=0, decimal=',')
+
+    means = IC50.mean()
+    stds = IC50.std()
+
+    # Plot setup
+    fig, ax = plt.subplots(figsize=(6, 2))
+
+    virus_names = []
+
+    # Plot horizontal bars starting from -6
+    for i, (mean, std, name) in enumerate(zip(means, stds, IC50.columns)):
+        if name.endswith('_BAC'):
+            bar_color = 'steelblue'
+            virus_names.append(name[:-4])
+        else:
+            bar_color = 'dimgrey'
+            virus_names.append(name)
+
+        ax.barh(i, mean, xerr=std, capsize=5, ec='black', linewidth=0.5, fc=bar_color)
+
+    # Add scatter points for each replicate
+    y = np.arange(len(IC50.columns))
+    for i, rep in enumerate(IC50.index):
+        x_vals = IC50.loc[rep]
+        ax.scatter(x_vals, y, label=rep, c='white', ec='black', linewidth=0.5)
+
+    # Labels and formatting
+    ax.set_yticks(y)
+    ax.set_yticklabels(virus_names)
+    ax.set_xlabel(r'$IC_{50}$')
+    ax.invert_yaxis()
+    ax.set_xlim(0, 5)
+    # ax.legend()
+    plt.tight_layout()
+    helper_functions.set_size(3.9, 1.3)
+    sns.despine()
+    plt.savefig(f'{outdir}/IC50_parental.pdf')
+
+
+def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, max_IC50 = None) -> None:
     """
     :param folder: folder with data
     :param color_def: list of colors for molarity
@@ -24,13 +69,13 @@ def growth_and_ic50(folder: str, color_def: list, outdir: str) -> None:
     if not growth_files:
         return None
 
-    y_pos, hline_pos, y_ticks, y_tick_labels, bars, bar_colors = 0, [0], [], [], [], []
+    y_pos, hline_pos, y_ticks, y_tick_labels, y_tick_label_color, bars, bar_colors = 0, [0], [], [], [], [], []
 
-    fig, ax = plt.subplots(figsize=(10, 1.5 * len(growth_files)), ncols=2, width_ratios=[2, 1.5], sharey=True)
+    fig, ax = plt.subplots(ncols=2, width_ratios=[2, 1], sharey=True)
 
     # create dot plots for growth
     for file in growth_files:
-        growth = pd.read_csv(file, sep='\t', header=0, index_col=0)
+        growth = pd.read_csv(file, sep='\t', header=0, index_col=0, decimal=',')
         growth = np.log10(growth)
         growth = growth.transpose()
         x, y = np.meshgrid(range(growth.shape[1]), range(y_pos, y_pos + growth.shape[0]))
@@ -42,33 +87,46 @@ def growth_and_ic50(folder: str, color_def: list, outdir: str) -> None:
             y.flatten(),
             s=10 * growth.values.flatten(),  # Size of circles
             c=colors.flatten(),
-            edgecolors='k'  # Black edges
+            alpha=[1 if x > 1 else 0.3 for x in growth.values.flatten()],
+            zorder=100
         )
         # remember ticks
         y_ticks.append(y_pos + growth.shape[0] / 2)
-        y_tick_labels.append(splitext(basename(file))[0].lstrip('ACV_sensitive'))
+
+        virus_name = str(splitext(basename(file))[0])
+
+        if re.match(r'^\d', virus_name):
+            virus_name = virus_name[2:]
+
+        if virus_name.endswith('_BAC'):
+            y_tick_label_color.append('steelblue')
+            virus_name = virus_name[:-4]
+        else:
+            y_tick_label_color.append('black')
+
+        y_tick_labels.append(virus_name)
         hline_pos.append(y_pos)
         y_pos += growth.shape[0]
 
         # add bar data for the second plot to one list
-        ic50 = pd.read_csv(f'data/IC50/passage_1/{basename(file)}', sep='\t', header=0, index_col=0, decimal=',')
+        ic50 = pd.read_csv(f'{ic50_dir}/{basename(file)}', sep='\t', header=0, index_col=0, decimal=',')
 
         for molarity, color in zip(['0 µM', '4 µM', '62 µM'], color_def):
             bar_colors = bar_colors + [color] * 3
             try:
                 bars = bars + list(ic50[molarity])
-
             except KeyError:
                 bars = bars + [np.nan] * 3
 
     # Add alternating row shadows
-    for i in range(0, y_pos, 6):
+    for i in range(3, y_pos, 9):
         rect = Rectangle(
             (0 - 0.5, i - 0.5),
             growth.shape[1],
             3,
             color="grey",
-            alpha=0.2
+            alpha=0.2,
+            zorder=0
         )
         ax[0].add_patch(rect)
 
@@ -77,23 +135,32 @@ def growth_and_ic50(folder: str, color_def: list, outdir: str) -> None:
     ax[0].set_xticks(range(growth.shape[1]))
     ax[0].set_xticklabels(growth.columns)
     ax[0].set_yticks(y_ticks)
-    ax[0].set_yticklabels(y_tick_labels)
+    ax[0].set_yticklabels(y_tick_labels, rotation='vertical', va='center')
+    # Set y label color
+    for label, color in zip(ax[0].get_yticklabels(), y_tick_label_color):
+        label.set_color(color)
     ax[0].tick_params(axis='y', which='both', length=0)
     # Invert y-axis for proper heatmap orientation
     ax[0].invert_yaxis()
     ax[0].set_xlim(-0.5, growth.shape[1] - 0.5)
-    ax[0].set_xlabel('days post infection')
+    ax[0].set_xlabel('d.p.i')
 
     # create bar chart on the right
-    bars = [np.log2(x) for x in bars]
     # handle nan values
     for i, bar in enumerate(bars):
         if np.isnan(bar):
-            ax[1].text(x=0, y=i+0.5, s='n.d.', va='bottom')
-
+            ax[1].text(x=0, y=i + 0.5, s='n.d.', va='bottom')
 
     ax[1].barh(range(len(bars)), bars, color=bar_colors)
-    ax[1].set_xlabel('IC50 day 7 (log2)')
+    ax[1].plot(bars, range(len(bars)), c='black', linestyle='none', marker='o', markersize=3, markerfacecolor='white', markeredgecolor='black', markeredgewidth=0.5)
+
+    if max_IC50 is not None:
+        lim = [-max(bars)/10, max_IC50]
+    else:
+        lim = -max(bars)/10
+
+    ax[1].set_xlim(lim)
+    ax[1].set_xlabel(r'$IC_{50}$' + ' day 7')
     ax[1].tick_params(axis='y', which='both', length=0)
     # Create custom legend
     size_legend = []
@@ -106,22 +173,23 @@ def growth_and_ic50(folder: str, color_def: list, outdir: str) -> None:
         if size == 1:
             label = 'detection limit'
         else:
-            label = "{:.0e}".format(10 ** size)
+            label = rf'$10^{size}$'
             label = f'{label} pfu/ml'
         size_legend.append(
-            Line2D([0], [0], marker='o', color='w', markerfacecolor='white', markersize=np.sqrt(10 * size), label=label,
-                   markeredgecolor='black')
+            Line2D([0], [0], marker='o', color='w', markerfacecolor='black', markersize=np.sqrt(10 * size), label=label,
+                   markeredgecolor='black', alpha=0.3 if size == 1 else 1)
         )
-    ax[1].legend(handles=color_patches + size_legend, loc='upper left', frameon=False, bbox_to_anchor=(1.05, 1) )
+    ax[1].legend(handles=color_patches + size_legend, loc='upper left', frameon=False, bbox_to_anchor=(1.05, 1))
 
     # add h lines to ax1 and ax2
     for y in hline_pos:
         ax[0].axhline(y - 0.5, linewidth=0.5, c='black')
         ax[1].axhline(y - 0.5, linewidth=0.5, c='black')
 
-
     # export figure
     plt.tight_layout()
     sns.despine(left=True)
-    plt.savefig(f'{outdir}/growth_{basename(folder)}.pdf')
+    helper_functions.set_size(4, 1.5 * len(growth_files))
 
+    plt.savefig(f'{outdir}/growth_{basename(folder)}.pdf')
+    plt.close()

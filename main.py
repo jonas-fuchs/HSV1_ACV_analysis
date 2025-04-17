@@ -11,18 +11,24 @@
 - output explanation
 
 
-This code was written by Lena Jaki, as part of her PhD, and Jonas Fuchs.
+This code was written by Lena Jaki, as part of her PhD, and Dr. Jonas Fuchs.
 """
 
 # built in
-import os
 import shutil
+import os
 from os.path import exists, basename
-import matplotlib.pyplot as plt  # ✅ Import at the beginning
+
 import pandas as pd
 
 # helper script
 from scripts import seq_analysis, growth_analysis
+
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
+from natsort import natsorted
 
 def seq_analysis_passage_1(color_list):
     """
@@ -212,24 +218,67 @@ def seq_analysis_passage_1(color_list):
 
             ############ end #################
 
-#color_def = ['slategrey', 'cadetblue', 'peru']
+
+
+
+
+
+
 
 if __name__ == '__main__':
     # define global colors for mock, 4, 62 µM
-    color_def = ['#808080', '#FF0080', '#55AAAA']
-
-    # create dir structure
+    color_def = ['grey', 'indianred', 'teal']
+    # create output dir structure
     print('Creating output dir structure.')
-    output_dir = 'output_2'
+    output_dir = 'output'
     if exists(output_dir):
         shutil.rmtree(output_dir)
     os.makedirs(output_dir)
-    for sub_dir in ['growth', 'seq_analysis', 'exported_data']:
+    for sub_dir in ['growth', 'seq_analysis', 'exported_data', 'supplement']:
         os.makedirs(os.path.join(output_dir, sub_dir))
 
+    # analyse IC50 parental
+    print('Analysing IC50 for parental viruses')
+    growth_analysis.parental_IC50('data/IC50/Parental.tabular', 'output/growth')
     # analyse viral growth for passage 1
     print('Analysing viral growth and IC50 for passage 1 and:')
-    for fdir in ['data/growth_kinetics/passage_1/resistant', 'data/growth_kinetics/passage_1/sensitive']:
-        print(f'\t...{basename(fdir)} isolates')
-        growth_analysis.growth_and_ic50(fdir, color_def, f'{output_dir}/growth')
-    seq_analysis_passage_1(color_def)
+    for fdir in ['data/growth_kinetics/passage_1/BACmid', 'data/growth_kinetics/passage_1/isolates']:
+        print(f'\t...{basename(fdir)}')
+        growth_analysis.growth_and_ic50(fdir,'data/IC50/passage_1', color_def, f'{output_dir}/growth')
+    # analyse viral growth for passage 2 and 3 of K17+
+    print('Analysing viral growth and IC50 for:')
+    for fdir in ['data/growth_kinetics/K17_passage2_3/passage_2', 'data/growth_kinetics/K17_passage2_3/passage_3']:
+        print(f'\t...{basename(fdir)}')
+        growth_analysis.growth_and_ic50(fdir, 'data/IC50/K17_passage2_3', color_def, f'{output_dir}/growth', max_IC50=60)
+
+    # remember relevant mutations and virus names for heatmap
+    mutations_over_quantile_all = {}
+    all_virus_names = []
+
+    # perform the sequence analysis for passage 1
+    for folder in os.listdir("data/sequencing_results/passage_1"):
+        virus_path = os.path.join("data/sequencing_results/passage_1", folder)
+        if os.path.isdir(virus_path):
+            virus_name = os.path.basename(os.path.normpath(virus_path))
+            all_virus_names.append(virus_name)
+            reference_path = f"data/sequencing_results/references/{virus_name}.tabular"
+        else:
+            continue
+        print(f'Analysing passage 1 of {virus_name}')
+        # read files
+        virus_dictionary = seq_analysis.create_virus_dictionary(
+            virus_path=virus_path,
+            reference_path=reference_path,
+            cutoff=0,
+            filter_as_effect=False,
+        )
+        print('\t -Testing distribution fits for variant frequencies at 0 µM.')
+        seq_analysis.test_distributions(virus_dictionary, virus_name)
+        print('\t -Plotting cumulative frequencies')
+        quantile = seq_analysis.plot_variant_freq_per_genome(virus_dictionary, color_def, virus_name, show_legend=True if virus_name in ['K17+_UL23(P84L)_BAC', 'FR_resistant'] else False)
+        print('\t -Getting mutations over quantile')
+        mutations_over_quantile_all = seq_analysis.get_mutations_over_qauntile(virus_dictionary, virus_name, mutations_over_quantile_all, quantile)
+
+    print('Creating heatmap for mutation counts per gene over quantile')
+    seq_analysis.plot_over_quantile_heatmap(mutations_over_quantile_all, color_def, all_virus_names)
+

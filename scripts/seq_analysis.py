@@ -8,15 +8,19 @@ Here will be some info about this script in the future!
 # import libs
 import os
 import numpy as np
-from scipy.stats import expon
 import matplotlib.pyplot as plt
 import matplotlib.colors
+from matplotlib.patches import Patch
+from matplotlib.lines import Line2D
+from matplotlib.colors import to_rgba
 import pandas as pd
 import seaborn as sns
-from natsort import natsort_keygen
+from natsort import natsort_keygen, natsorted
+from scipy.stats import lognorm, norm, gamma, weibull_min, expon, kstest
+
 
 # own
-from scripts.helper_functions import get_files, list_folder_names
+from scripts.helper_functions import get_files, list_folder_names, set_size
 
 
 def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool) -> dict:
@@ -105,12 +109,6 @@ def normalize_af_to_reference(reference: dict, sample: dict) -> dict:
         # normalize af frequency to reference
         sample[mutation]['AF_diff'] = abs(sample[mutation]['AF'] - reference[mutation]['AF'])
 
-    # check if a reference mutation is not present in sample
-    #for ref_mutation in reference.keys():
-    #    if ref_mutation not in sample.keys():
-    #        sample[ref_mutation] = reference[ref_mutation]
-    #        sample[ref_mutation]['AF'] = 0
-
     return sample
 
 
@@ -131,7 +129,6 @@ def create_virus_dictionary(virus_path: str, reference_path: str, cutoff: float,
 
     for concentration in list_folder_names(virus_path):
         concentration_folder_path = f'{virus_path}/{concentration}'  # define the concentration path
-        print(concentration_folder_path)
         virus_dictionary[concentration] = []  # ini list for virus dictionary
         # read in each of the files and compare to reference
         for file in get_files(concentration_folder_path):
@@ -145,163 +142,287 @@ def create_virus_dictionary(virus_path: str, reference_path: str, cutoff: float,
     return virus_dictionary
 
 
-def plot_counts_per_rep(sample_list: dict, ax: plt.axes, concentration: str, color: str, bin_size: float,
-                        return_quantil: bool, quantil: tuple | None = None):
+def test_distributions(virus_dictionary: dict, virus_name: str):
     """
-    calculation for histograms and pdf plots
-
-    :param sample_list:
-    :param ax:
-    :param concentration:
-    :param color:
-    :param bin_size:
-    :param return_quantil:
-    :param quantil:
-    :return: quantil
+    Test different distributions for variants without selection pressure
     """
+    # Extract AF_diff values from the dictionary
+    af_diff_all_replicates, data_distribution_fits = [], pd.DataFrame()
 
-    def calculate_pdf(all_counts, bins):
-        # Initialize a list to store PDFs for each replicate
-        pdfs, quantiles = [], []
-        # Calculate PDF
-        for count_data in all_counts:
-            data = [[x] * count_data[i] for i, x in enumerate(bins[:-1]) if count_data[i] > 0]
-            data = [item for row in data for item in row]  # Flatten the list
-            # Calculate the PDF based on the bin edges (bins[:-1])
-            pdfs.append(
-                expon.pdf(bins[:-1], loc=0, scale=np.mean(data))
-            )
-            # calculate 95% quantile
-            quantiles.append(expon.ppf(0.95, loc=0, scale=np.mean(data)))
-        # Convert to numpy array
-        pdfs, quantiles = np.array(pdfs), np.array(quantiles)
-
-        # Calculate the mean and standard deviation of the PDFs
-        pdf_mean, pdf_std = pdfs.mean(axis=0), pdfs.std(axis=0)
-
-        return (pdf_mean, pdf_std), (quantiles.mean(axis=0), quantiles.std(axis=0))
-
-
-    # argument check
-    if return_quantil and quantil is not None:
-        raise ValueError('only use return_quantil or plot_vline')
-
-    if concentration not in ['0_uM', '4_uM', '62_uM']:
-        raise ValueError('concentration must be 0_uM, 4_uM or 62_uM')
-    else:
-        # Beautify concentration name for the legend
-        concentration = concentration.replace('_', ' ')
-        concentration = concentration.replace('u', 'µ')
-
-    # arrange bins and open empty all_counts list
-    bins = np.arange(0, 1.01, bin_size)
-    all_counts = []
-
-    # Collect all counts and calculate cumulative counts
-    for dict_idx, entry in enumerate(sample_list):
-        if not entry:  # skip empty dict
-            continue
-        af_diff = []
+    for dict_idx, entry in enumerate(virus_dictionary['0_uM']):
         for mutation, details in entry.items():
-            af_diff.append(details["AF_diff"])
-        counts = np.histogram(af_diff, bins=np.arange(0, 1.01, bin_size))
-        all_counts.append(counts[0])
+            af_diff_all_replicates.append(details["AF_diff"])
 
-    all_counts = np.array(all_counts)  # Convert to array for easier manipulation
+    # Example data
+    data = af_diff_all_replicates
+    # Define distributions to test
+    distributions = {
+        "lognorm": lognorm,
+        "norm": norm,
+        "gamma": gamma,
+        "weibull_min": weibull_min,
+        "expon": expon
+    }
 
-    # Plot histogram for counts (mean)
-    ax.hist(bins[:-1], bins, weights=all_counts.mean(axis=0), histtype='bar', density=False, color=color,
-               alpha=0.6, linewidth=2,
+    # Fit each distribution and calculate metrics
+    results = []
+    x = np.linspace(0, 0.3, 100)
+    # ini figure
+    plt.figure(figsize=(5, 3))
+    for name, dist in distributions.items():
+        try:
+            # Fit distribution
+            params = dist.fit(data)
+            # Calculate PDF
+            pdf = dist.pdf(x, *params)
+            # Kolmogorov-Smirnov test
+            ks_stat, ks_p = kstest(data, dist.name, args=params)
+            # Log-likelihood
+            loglik = np.sum(dist.logpdf(data, *params))
+            # Save results
+            results.append({
+                'distribution': name,
+                'Kolmogorov-Smirnov statistics': ks_stat,
+                'Kolmogorov-Smirnov p-value': ks_p,
+                'log_likelihood': loglik,
+            })
+            # Plot PDF
+            plt.plot(x, pdf, label=f"{name} PDF", linewidth=1)
+        except Exception as e:
+            print(f"Could not fit {name}: {e}")
 
-               label=f'{concentration} histogram')
+    # Plot histogram of data
+    plt.hist(data, bins=100, density=True, alpha=0.6, color='gray')
+    plt.xlim(left=-0.01, right=0.3)
+    plt.legend(frameon=False)
+    plt.ylabel('counts per bin')
+    plt.xlabel('Δ variant frequency at 0 µM')
+    sns.despine()
+    plt.tight_layout()
+    plt.savefig(f'output/supplement/{virus_name}_0µM_fitting.pdf')
+    plt.close()
 
-    # plot curve and/or quantil
-    if return_quantil or quantil is not None:
-        if return_quantil:
-            pdf, quantil = calculate_pdf(all_counts, bins)
-            ax.plot(bins[:-1], pdf[0], linestyle='-', linewidth=1, color=color,
-                       label="mean pdf")  # PDF aligned with histogram bins
-
-            ax.fill_between(bins[:-1], pdf[0] - pdf[1], pdf[0] + pdf[1], color=color,
-                               alpha=0.1)  # Shade the std dev area
-        # plot quantile and stdv
-        ax.axvline(x=np.mean(quantil[0]), color='black', linestyle='--', linewidth=1,
-                   label=f'95th percentile: {quantil[0]:.2f} ± {quantil[1]:.2f}')
-
-
-
-    # Format axis
-    ax.set_xlabel('variant frequency difference to reference (bin size 0.001)')
-    ax.set_xlim([0, 1])
-    ax.set_ylim(0, 12)
-    ax.set_ylabel('mean counts of mutations per replicate')
-    ymin, ymax = ax.get_ylim()
-    ax.set_yticks(np.arange(np.floor(ymin), np.ceil(ymax) + 1, 2))
+    # Plot and save data
+    results = sorted(results, key=lambda x: (x["Kolmogorov-Smirnov statistics"], -x["log_likelihood"]))
+    pd.DataFrame(results).to_csv(f'output/supplement/{virus_name}_0µM_fitting.tabular', sep='\t')
 
 
-    # Customize the plot labels and legend
-    ax.legend(frameon=False, loc="upper right")
-
-    return quantil
-
-
-def plot_scatter(sample_list: dict, ax: plt.axes, color: str, quantil: tuple):
+def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_name: str, pdf_color: str = 'black', show_legend: bool = True):
     """
-    scatter plot to compare replicates
-
-    :param sample_list:
-    :param ax:
-    :param color:
-    :param quantil:
-    :return:
+    calculate the quantile and plot cumulative frequencies
     """
 
-    af_diff_values_by_group = []
+    # Extract AF_diff values from the dictionary
+    af_diff_all_replicates = []
 
-    # skip empty dict
-    for entry in sample_list:
-        if not entry:
-            continue
-
-        af_diff = []
-        # collect values for each mutation
+    for dict_idx, entry in enumerate(virus_dictionary['0_uM']):
         for mutation, details in entry.items():
-            af_diff.append(details["AF_diff"])
-        af_diff_values_by_group.append(af_diff)
+            af_diff_all_replicates.append(details["AF_diff"])
 
-    transparent_color = matplotlib.colors.to_rgba(color, 0.7)
-    # Stripplot
-    group = 1
-    for af_group in af_diff_values_by_group:
-        sns.stripplot(
-            y=af_group,
-            x=group,
-            color=transparent_color,
-            size=6,
-            jitter=True,  # no overlays
-            ax=ax,
-        )
-        group += 1
-    # Format axis
-    ax.set_xlabel('replicate')
-    ax.set_ylabel('variant frequency')
+    # Fit the lognormal distribution to the data
+    x_plot_1 = np.linspace(0, 1, 300)
+    params = lognorm.fit(af_diff_all_replicates)
+    pdf = lognorm.pdf(x_plot_1, *params)
+    quantile = lognorm.ppf(0.95, *params)
+    x_quantile = x_plot_1[x_plot_1 > quantile]
+    pdf_quantil = pdf[x_plot_1 > quantile]
 
-    xmax=len(af_diff_values_by_group)
-    ax.set_xticks(np.arange(len(af_diff_values_by_group)))
-    ax.set_xticklabels(list(np.arange(len(af_diff_values_by_group))+1))
-    ax.set_ylim(0, 1)
-    ax.axhline(y=quantil[0], xmin=0, xmax=xmax, linestyle="--", color="black", linewidth=1)
-    ax.text(
-        1,
-        y=quantil[0],  # Slightly above the line (adjust as needed)
-        s="95th percentile",  # Text to display
-        color="black",
-        fontsize=10,  # Match the font size of the plot
-        ha="left",  # Horizontally centered
-        va="center",  # Vertical alignment at the bottom of the text
-        fontweight="bold",
-        transform=ax.get_yaxis_transform()
+    # get all the data for the second plot
+    x_plot_2, x_value_labels, x_value_counter = [], [], 0
+    y_values = []
+    color_list = []
+    for concentration, color in zip(['0_uM', '4_uM', '62_uM'], color_def):
+        # skip empty dict
+        if not concentration:
+            continue
+        x_value_label = 1
+        for replicate in virus_dictionary[concentration]:
+            for mutation in replicate:
+                x_plot_2.append(x_value_counter)
+                y_value = replicate[mutation]['AF_diff']
+                y_values.append(y_value)
+            x_value_labels.append(f'rep {x_value_label}')
+            color_list.append(to_rgba(color, 1))
+            x_value_label += 1
+            x_value_counter += 1
+
+    # generate the two plots
+    fig, ax = plt.subplots()
+    # first plot:
+    # histogram and pdf
+    ax.hist(af_diff_all_replicates, density=True, bins=100, histtype='stepfilled', alpha=0.6, color=color_def[0])
+    # Plot the fitted lognormal PDF
+    ax.plot(x_plot_1, pdf, linewidth=1, color=pdf_color, label='log-normal pdf')
+    ax.fill_between(x_quantile, y1=pdf_quantil, color=pdf_color, alpha=0.7)
+    # Set plot limits and legend
+    ax.set_xlim(0, 1)
+    ax.text(quantile, ax.get_ylim()[1] / 5, s=f'95 % quantile: {round(quantile, 2)}', color=pdf_color)
+    ax.axvline(quantile, ymin=0, ymax=1/5, color=pdf_color, linestyle='--', linewidth=1)
+    if show_legend:
+        ax.legend(loc='best', frameon=False)
+    ax.set_xlabel('Δ variant frequency at 0 µM')
+    ax.set_ylabel('counts per bin')
+    sns.despine()
+    set_size(1.5, 1.5)
+    plt.savefig(f'output/seq_analysis/{virus_name}_cumulative_freq.pdf', bbox_inches='tight')
+    plt.close(fig)
+
+    # second plot: replicate scatter
+    fig, ax = plt.subplots()
+    sns.stripplot(x=x_plot_2, y=y_values, ax=ax, palette=color_list, edgecolor='k', hue=x_plot_2, linewidth=0.5,
+                  legend=False, jitter=True, size=4)
+    # custom legend
+    if show_legend:
+        custom_legend_labels = ['0 µM', '4 µM', '62 µM']
+        custom_legend_colors = color_def
+        concentration_handles = [
+            Patch(color=color, label=label)
+            for color, label in zip(custom_legend_colors, custom_legend_labels)
+        ]
+        quantile_handle = Line2D([0], [0], color=pdf_color, linestyle='--', linewidth=1, label='95% quantile')
+        all_handles = concentration_handles + [quantile_handle]
+        ax.legend(handles=all_handles, frameon=True, loc='upper left')
+    # general formatting
+    ax.set_xticks(list(set(x_plot_2)), x_value_labels, rotation=45, ha='right')
+    ax.axhline(y=quantile, xmin=0, linestyle="--", color=pdf_color, linewidth=1)
+    ax.set_ylim(bottom=0, top=1.05)
+    ax.set_ylabel('Δ variant frequency')
+
+    # generall settings
+    sns.despine()
+    set_size(x_value_counter / 6, 1.5)
+    # Show the plot
+    plt.savefig(f'output/seq_analysis/{virus_name}_freq_per_rep.pdf', bbox_inches='tight')
+    plt.close(fig)
+
+    return quantile
+
+
+def get_mutations_over_qauntile(virus_dictionary:dict, virus_name: str, mutations_over_quantile_all:dict, quantile: float):
+    """
+    get all mutations over quantile and add to dict
+    """
+
+    concentrations = ['0_uM', '4_uM', '62_uM']
+    for concentration in concentrations:
+        for replicate_idx, replicate in enumerate(virus_dictionary[concentration]):
+            rep_identifier = f"{virus_name}_{concentration}_rep{replicate_idx + 1}"
+            mutations_over_quantile_all[rep_identifier] = {}
+            for mutation, mutation_dict in replicate.items():
+                if mutation_dict['AF_diff'] >= quantile and mutation_dict['as mutation'] != 'NONE':
+                    if mutation_dict['protein'] not in mutations_over_quantile_all[rep_identifier]:
+                        mutations_over_quantile_all[rep_identifier][mutation_dict['protein']] = 1
+                    else:
+                        mutations_over_quantile_all[rep_identifier][mutation_dict['protein']] += 1
+
+    return mutations_over_quantile_all
+
+
+def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: list, all_virus_names: list):
+    """
+    create heatmap with counts per gene over quantile threshold
+    """
+    over_quantile_matrix = pd.DataFrame(mutations_over_quantile_all).fillna(0).astype(int)
+    over_quantile_matrix = over_quantile_matrix.loc[natsorted(over_quantile_matrix.index)]
+
+    fig, ax = plt.subplots(figsize=(13, 7), nrows=2, height_ratios=[17, 1], sharex=True, gridspec_kw={'hspace': 0.01})
+
+    # create the heatmap
+    sns.heatmap(over_quantile_matrix, annot=False, fmt="d", cmap="gist_heat_r", ax=ax[0], cbar=False, linecolor='lightgrey', linewidths=0.5)
+
+    # create the annotation in ax[1]
+    previous_x = 0
+    virus_switch_pos = [0]
+    # create a color dict for the anotation
+    color_dict = {}
+    for concentration, color in zip(['0_uM', '4_uM', '62_uM'], color_def):
+        color_dict[concentration] = color
+
+    # figure out where to plot the annotation
+    for i, name in enumerate(over_quantile_matrix.columns):
+        for c in color_dict:
+            if c in name:
+                concentration = c
+        if i == 0:
+            previous_concentration = concentration
+        if concentration == previous_concentration and i != len(over_quantile_matrix.columns) - 1:
+            continue
+        if concentration == '0_uM' or i == len(over_quantile_matrix.columns) - 1:
+            virus_switch_pos.append(i)
+        ax[1].hlines(xmin=previous_x, xmax=i + 1, y=1, linewidth=20, color=color_dict[previous_concentration])
+        previous_x = i
+        previous_concentration = concentration
+
+    # define which ticks to plot, their location and plot h lines
+    x_ticks = []
+    for i, pos in enumerate(virus_switch_pos):
+        if i + 1 != len(virus_switch_pos):
+            ax[0].vlines(x=pos, ymin=0, ymax=len(over_quantile_matrix.columns), colors='black', linewidth=1)
+            x_ticks.append(virus_switch_pos[i + 1] - (virus_switch_pos[i + 1] - pos) / 2)
+        else:
+            ax[0].vlines(x=pos + 0.95, ymin=0, ymax=len(over_quantile_matrix.columns), colors='black', linewidth=1)
+    # set ticks
+    x_labels = []
+    x_label_colors = []
+    for name in all_virus_names:
+        if name.endswith('_BAC'):
+            x_labels.append(name.rstrip('_BAC'))
+            x_label_colors.append('steelblue')
+        else:
+            x_labels.append(name)
+            x_label_colors.append('black')
+    ax[1].set_xticks(x_ticks)
+    ax[1].set_xticklabels(x_labels)
+    ax[1].set_yticks([])
+    for xtick, color in zip(ax[1].get_xticklabels(), x_label_colors):
+        xtick.set_color(color)
+    ax[0].set_ylabel('HSV-1 genes')
+    ax[1].set_ylabel('ACV concentration', rotation='horizontal', ha='right', va='center')
+
+    x_tick_legend = [
+        Line2D([0], [0], color='steelblue', lw=4, label='BAC-derived'),
+        Line2D([0], [0], color='black', lw=4, label='Isolate'),
+    ]
+
+    # create a custom legend
+    cmap_legend = [
+        Patch(facecolor=plt.cm.gist_heat_r(0), label='0', edgecolor='grey', linewidth=0.5),
+        Patch(facecolor=plt.cm.gist_heat_r(0.33), label='1', edgecolor='grey', linewidth=0.5),
+        Patch(facecolor=plt.cm.gist_heat_r(0.66), label='2', edgecolor='grey', linewidth=0.5),
+        Patch(facecolor=plt.cm.gist_heat_r(0.99), label='3', edgecolor='grey', linewidth=0.5),
+    ]
+    concentration_legend = [
+        Patch(facecolor=color_dict['0_uM'], label='0 µM'),
+        Patch(facecolor=color_dict['4_uM'], label='4 µM'),
+        Patch(facecolor=color_dict['62_uM'], label='62 µM'),
+    ]
+    spacing = Line2D([0], [0], color='none', lw=0, label='')
+    legend_handles = (
+            x_tick_legend +
+            [spacing] +
+            cmap_legend +
+            [spacing] +
+            concentration_legend
     )
+    ax[0].legend(
+        handles=legend_handles,
+        loc='upper center',
+        bbox_to_anchor=(0.5, 1.1),
+        ncol=len(legend_handles),
+        frameon=False,
+    )
+    # save the figure
+    sns.despine(left=True, bottom=True)
+    plt.savefig('output/seq_analysis/mutation_per_gene_heatmap.pdf')
+
+
+
+
+
+
+
+
+
 
 
 def mean_mutations_per_gene(sample_list: dict, concentration: str, threshold: float):
