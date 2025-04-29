@@ -23,32 +23,51 @@ from scipy.stats import lognorm, norm, gamma, weibull_min, expon, kstest
 from scripts.helper_functions import get_files, list_folder_names, set_size
 
 
-def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool) -> dict:
+def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool, genbank: dict, virus_name: str) -> dict:
     """
     reads in tabular files from BAMdash
     :param data_path: path to tabular file
     :param af_cutoff: cutoff for variant frequency
     :param filter_as_effect: filter for variants that have an as effect
+    :param genbank: genbank file for the virus for correct id to gene name mapping
+    :param virus_name: name of the virus
     :return: mutations for each replicate as dictionary
     """
 
-    replacements = {"YP_009137073.1": "RL1", "YP_009137074.1": "RL2", "YP_009137075.1": "UL1", "YP_009137076.1": "UL2", "YP_009137077.1": "UL3",
-                    "YP_009137078.1": "UL4", "YP_009137079.1": "UL5", "YP_009137080.1": "UL6", "YP_009137081.1": "UL7", "YP_009137082.1": "UL8",
-                    "YP_009137083.1": "UL9", "YP_009137084.1": "UL10", "YP_009137085.1": "UL11", "YP_009137086.1": "UL12", "YP_009137087.1": "UL13",
-                    "YP_009137088.1": "UL14", "YP_009137089.1": "UL15", "YP_009137090.1": "UL16", "YP_009137091.1": "UL17", "YP_009137092.1": "UL18",
-                    "YP_009137093.1": "UL19", "YP_009137094.1": "UL20", "YP_009137095.1": "UL21", "YP_009137096.1": "UL22", "YP_009137097.1": "UL23",
-                    "YP_009137098.1": "UL24", "YP_009137099.1": "UL25", "YP_009137100.1": "UL26", "YP_009137101.1": "UL26.5", "YP_009137102.1": "UL27",
-                    "YP_009137103.1": "UL28", "YP_009137104.1": "UL29", "YP_009137105.1": "UL30", "YP_009137106.1": "UL31", "YP_009137107.1": "UL32",
-                    "YP_009137108.1": "UL33", "YP_009137109.1": "UL34", "YP_009137110.1": "UL35", "YP_009137111.1": "UL36", "YP_009137111.1": "UL37",
-                    "YP_009137113.1": "UL38", "YP_009137114.1": "UL39", "YP_009137115.1": "UL40", "YP_009137116.1": "UL41", "YP_009137117.1": "UL42",
-                    "YP_009137118.1": "UL43", "YP_009137119.1": "UL44", "YP_009137120.1": "UL45", "YP_009137121.1": "UL46", "YP_009137122.1": "UL47",
-                    "YP_009137123.1": "UL48", "YP_009137124.1": "UL49", "YP_009137125.1": "UL49A", "YP_009137126.1": "UL50", "YP_009137127.1": "UL51",
-                    "YP_009137128.1": "UL52", "YP_009137129.1": "UL53", "YP_009137130.1": "UL54", "YP_009137131.1": "UL55", "YP_009137132.1": "UL56",
-                    "YP_009137135.1": "RS1", "YP_009137136.1": "US1", "YP_009137137.1": "US2", "YP_009137138.1": "US3", "YP_009137139.1": "US4",
-                    "YP_009137140.1": "US5", "YP_009137141.1": "US6", "YP_009137142.1": "US7", "YP_009137143.1": "US8", "YP_009137144.1": "US8A",
-                    "YP_009137145.1": "US9", "YP_009137146.1": "US10", "YP_009137147.1": "US11", "YP_009137148.1": "US12", "YP_009137149.1": "US13",
-                    "YP_009137133.1": "RL2", "YP_009137089.1 | YP_009137091.1": "UL15|UL17", "YP_009137075.1 | YP_009137076.1": "UL1|UL2",
-                    "YP_009137100.1 | YP_009137101.1": "UL26|UL26.5", "YP_009137089.1 | YP_009137090.1": "UL15|UL16"}
+    # create a dict for replacing protein identifiers with gene names
+    replacements = {}
+
+    for id in genbank[virus_name]['features']['CDS']:
+        try:
+            replacements[genbank[virus_name]['features']['CDS'][id]['protein_id']] = \
+            genbank[virus_name]['features']['CDS'][id]['gene']
+        except KeyError:
+            continue
+
+    # add additional replacements for combi mutations
+    replacements["YP_009137089.1 | YP_009137091.1"] = "UL17"  # no double mutation but within splice region
+    replacements["YP_009137075.1 | YP_009137076.1"] = "UL1|UL2"
+    replacements["YP_009137100.1 | YP_009137101.1"] = "UL26|UL26.5"
+    replacements["YP_009137089.1 | YP_009137090.1"] = "UL16"  # no double mutation but within splice region
+    replacements['YP_009137087.1 | YP_009137088.1'] = 'UL13|UL14'
+    replacements['YP_009137143.1 | YP_009137144.1'] = 'US8|US8A'
+    replacements['YP_009137146.1 | YP_009137147.1'] = 'US10|US11'
+    replacements['YP_009137083.1 | YP_009137084.1'] = 'UL9|UL10'
+    replacements['YP_009137085.1 | YP_009137086.1'] = 'UL11|UL12'
+    replacements['YP_009137097.1 | YP_009137098.1'] = 'UL23|UL24'
+    replacements['YP_009137105.1 | YP_009137106.1'] = 'UL30|UL31'
+    replacements['YP_009137128.1 | YP_009137129.1'] = 'UL52|UL53'
+    replacements['YP_009137106.1 | YP_009137107.1'] = 'UL31|UL32'
+    replacements['YP_009137080.1 | YP_009137081.1'] = 'UL6|UL7'
+
+    # track which of those genes we have visited, so that repeat regions are not
+    # counted twice in the end.
+    visited = {
+        'previous': None,
+        'RL1': [False, False],  # (currently seeing it, already seen)
+        'RL2': [False, False],
+        'RS1': [False, False],
+    }
 
     data_dict = {}
 
@@ -78,7 +97,10 @@ def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool) -> di
                 continue
             # create nested dictionary
             if mutation not in data_dict:
-                data_dict[mutation] = {}
+                data_dict[mutation] = {'ref': line_values[1],
+                                       'pos': line_values[0],
+                                       'alt': line_values[2]
+                                       }
             # write to nested dictionary and convert af to float
             for key_value, line_value in zip(key_values[3:], line_values[3:]):
                 if key_value == 'AF':
@@ -89,7 +111,19 @@ def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool) -> di
 
                 if key_value == 'protein':
                     if line_value in replacements.keys():
-                        data_dict[mutation][key_value] = replacements[line_value]
+                        data_dict[mutation]['protein'] = replacements[line_value]
+
+            # check if we already have checked RL1, RL2 and RS1 mutations and delete
+            # the current key to ensure that mutations in these genes are not counted
+            # twice -> exclude all mutations from the second gene occurrence
+            protein = data_dict[mutation]['protein']
+            if protein in visited:
+                visited[protein][0] = True
+                if all(visited[protein]):
+                    data_dict.pop(mutation, None)
+            if visited['previous'] in visited and protein not in visited:
+                visited[visited['previous']][1] = True
+            visited['previous'] = protein
 
 
     return data_dict
@@ -112,7 +146,7 @@ def normalize_af_to_reference(reference: dict, sample: dict) -> dict:
     return sample
 
 
-def create_virus_dictionary(virus_path: str, reference_path: str, cutoff: float, filter_as_effect: bool) -> dict:
+def create_virus_dictionary(virus_path: str, reference_path: str, cutoff: float, filter_as_effect: bool, genbank: dict, virus_name: str) -> dict:
     """
     creates a dictionary containing reference and all replicates for all concentration
 
@@ -120,19 +154,21 @@ def create_virus_dictionary(virus_path: str, reference_path: str, cutoff: float,
     :param reference_path: path for reference.tabular
     :param cutoff: calling cutoff
     :param filter_as_effect: filter for variants that have an as effect
+    :param genbank: genbank file for the virus for correct id to gene name mapping
+    :param virus_name: name of the virus
 
     :return: virus dictionary
     """
 
     virus_dictionary = {}
-    virus_dictionary['reference'] = read_tabular(reference_path, af_cutoff=cutoff, filter_as_effect=filter_as_effect)  # add reference file to dict
+    virus_dictionary['reference'] = read_tabular(reference_path, af_cutoff=cutoff, filter_as_effect=filter_as_effect, genbank=genbank, virus_name=virus_name)  # add reference file to dict
 
     for concentration in list_folder_names(virus_path):
         concentration_folder_path = f'{virus_path}/{concentration}'  # define the concentration path
         virus_dictionary[concentration] = []  # ini list for virus dictionary
         # read in each of the files and compare to reference
         for file in get_files(concentration_folder_path):
-            sample = read_tabular(file, af_cutoff=cutoff, filter_as_effect=filter_as_effect)
+            sample = read_tabular(file, af_cutoff=cutoff, filter_as_effect=filter_as_effect, genbank=genbank, virus_name=virus_name)
             virus_dictionary[concentration].append(
                 #sample
                 normalize_af_to_reference(reference=virus_dictionary['reference'],
@@ -256,7 +292,7 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
     ax.fill_between(x_quantile, y1=pdf_quantil, color=pdf_color, alpha=0.7)
     # Set plot limits and legend
     ax.set_xlim(0, 1)
-    ax.text(quantile, ax.get_ylim()[1] / 5, s=f'95 % quantile: {round(quantile, 2)}', color=pdf_color)
+    ax.text(quantile, ax.get_ylim()[1] / 5, s=f'95 percentile: {round(quantile, 2)}', color=pdf_color)
     ax.axvline(quantile, ymin=0, ymax=1/5, color=pdf_color, linestyle='--', linewidth=1)
     if show_legend:
         ax.legend(loc='best', frameon=False)
@@ -279,7 +315,7 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
             Patch(color=color, label=label)
             for color, label in zip(custom_legend_colors, custom_legend_labels)
         ]
-        quantile_handle = Line2D([0], [0], color=pdf_color, linestyle='--', linewidth=1, label='95% quantile')
+        quantile_handle = Line2D([0], [0], color=pdf_color, linestyle='--', linewidth=1, label='95 percentile')
         all_handles = concentration_handles + [quantile_handle]
         ax.legend(handles=all_handles, frameon=True, loc='upper left')
     # general formatting
@@ -414,6 +450,88 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     # save the figure
     sns.despine(left=True, bottom=True)
     plt.savefig('output/seq_analysis/mutation_per_gene_heatmap.pdf')
+
+
+def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary: dict):
+    """
+    Generate an overview plot that shows how many variants have been detected per gene
+    normalized per kilobase.
+
+    :param virus_name: name of the virus
+    :param genbank: genbank dictionary for gene mapping
+    :param virus_dictionary: all variants including parental
+    """
+    coverage = pd.read_csv(f'data/sequencing_results/reference/coverage/{virus_name}.tsv', sep='\t')
+    mutations_per_gene = {}
+
+    for id in genbank[virus_name]['features']['CDS']:
+        try:
+            gene = genbank[virus_name]['features']['CDS'][id]['gene']
+        except KeyError:
+            continue
+        locations = genbank[virus_name]['features']['CDS'][id]['location']
+        # calc mean coverage per gene
+        mean_cov, length = 0, 0
+        for loc in locations:
+            mean_cov_temp = coverage[(coverage['pos'] >= loc[0]) & (coverage['pos'] <= loc[1])]['coverage'].sum()
+            mean_cov += mean_cov_temp
+            length += loc[1] - loc[0]
+        mutations_per_gene[gene] = {
+            'mean_coverage': mean_cov / length,
+            'length': length,
+            'n_mutations_syn': 0,
+            'n_mutation_non_syn': 0
+        }
+
+    for mutation in virus_dictionary['reference']:
+        proteins = virus_dictionary['reference'][mutation]['protein']
+        if proteins == 'NONE':
+            continue
+        # handle mutations that effect two or more genes separately
+        if '|' in proteins:
+            proteins = proteins.split('|')
+        else:
+            proteins = [proteins]
+        for protein in proteins:
+            if virus_dictionary['reference'][mutation]['as mutation'] == 'NONE':
+                mutations_per_gene[protein]['n_mutations_syn'] += 1
+            else:
+                mutations_per_gene[protein]['n_mutation_non_syn'] += 1
+
+    # concert to df
+    mutations_per_gene = pd.DataFrame.from_dict(mutations_per_gene)
+    mutations_per_gene.loc['normalized_syn'] = mutations_per_gene.loc['n_mutations_syn'] / mutations_per_gene.loc[
+        'length'] * 1000
+    mutations_per_gene.loc['normalized_non_syn'] = mutations_per_gene.loc['n_mutation_non_syn'] / \
+                                                   mutations_per_gene.loc['length'] * 1000
+
+    # ini figure
+    fig, ax = plt.subplots(figsize=(15, 2.5))
+    ax2 = ax.twinx()
+    x = np.arange(len(mutations_per_gene.columns))  # the label locations
+    # plot
+    ax.bar(x, mutations_per_gene.loc["normalized_syn"], 0.8, label='non-coding', color='gray')
+    ax.bar(x, mutations_per_gene.loc["normalized_non_syn"], 0.8, bottom=mutations_per_gene.loc["normalized_syn"],
+                  label='coding', color='skyblue')
+    ax2.plot(x, mutations_per_gene.loc['mean_coverage'], label='mean coverage', marker='.', markersize=8, ls='--',
+             color='grey')
+    # axis formatiing
+    ax.set_ylabel('variants/kb')
+    ax.set_xticks(x)
+    ax.set_xticklabels(mutations_per_gene.columns, rotation=90)
+    ax.set_xlim(left=-0.8, right=max(x) + 0.8)
+    ax2.set_ylabel('mean coverage')
+    ax2.set_yscale('log')
+    ax2.set_ylim(bottom=100)
+    # legend
+    lines, labels = ax.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    ax2.legend(lines + lines2, labels + labels2, bbox_to_anchor=(0.5, 1.05), ncols=3)
+    # save figure
+    plt.tight_layout()
+    sns.despine(right=False)
+    plt.savefig(f'output/seq_analysis/{virus_name}_parental_mutations_per_gene.pdf')
+    plt.close()
 
 
 

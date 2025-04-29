@@ -19,24 +19,22 @@ import shutil
 import os
 from os.path import exists, basename
 
-import pandas as pd
-
 # helper script
-from scripts import seq_analysis, growth_analysis
+from scripts import seq_analysis, growth_analysis, helper_functions
 
+# libs
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 import seaborn as sns
-from natsort import natsorted
+import numpy as np
 
 def seq_analysis_passage_1(color_list):
     """
     Analysis of HSV-1 passaging experiment in the presence or
     absence of ACV-
     """
-    for folder in os.listdir("data/sequencing_results/passage_1"):
-        virus_path = os.path.join("data/sequencing_results/passage_1", folder)
+    for folder in os.listdir("data/sequencing_results/detected_variants"):
+        virus_path = os.path.join("data/sequencing_results/detected_variants", folder)
         if os.path.isdir(virus_path):
             print(f"Analysiere: {virus_path}")
             virus_name = os.path.basename(os.path.normpath(virus_path))
@@ -220,11 +218,6 @@ def seq_analysis_passage_1(color_list):
 
 
 
-
-
-
-
-
 if __name__ == '__main__':
     # define global colors for mock, 4, 62 µM
     color_def = ['grey', 'indianred', 'teal']
@@ -255,22 +248,25 @@ if __name__ == '__main__':
     mutations_over_quantile_all = {}
     all_virus_names = []
 
-    # perform the sequence analysis for passage 1
-    for folder in os.listdir("data/sequencing_results/passage_1"):
-        virus_path = os.path.join("data/sequencing_results/passage_1", folder)
+    # perform the sequence analysis per virus
+    for folder in os.listdir("data/sequencing_results/detected_variants"):
+        virus_path = os.path.join("data/sequencing_results/detected_variants", folder)
         if os.path.isdir(virus_path):
             virus_name = os.path.basename(os.path.normpath(virus_path))
             all_virus_names.append(virus_name)
-            reference_path = f"data/sequencing_results/references/{virus_name}.tabular"
+            reference_path = f"data/sequencing_results/reference/variants/{virus_name}.tabular"
         else:
             continue
         print(f'Analysing passage 1 of {virus_name}')
         # read files
+        genbank = helper_functions.parse_gb(f'data/sequencing_results/reference/genbank/{virus_name}.gb')
         virus_dictionary = seq_analysis.create_virus_dictionary(
             virus_path=virus_path,
             reference_path=reference_path,
             cutoff=0,
             filter_as_effect=False,
+            genbank=genbank,
+            virus_name=virus_name
         )
         print('\t -Testing distribution fits for variant frequencies at 0 µM.')
         seq_analysis.test_distributions(virus_dictionary, virus_name)
@@ -278,7 +274,11 @@ if __name__ == '__main__':
         quantile = seq_analysis.plot_variant_freq_per_genome(virus_dictionary, color_def, virus_name, show_legend=True if virus_name in ['K17+_UL23(P84L)_BAC', 'FR_resistant'] else False)
         print('\t -Getting mutations over quantile')
         mutations_over_quantile_all = seq_analysis.get_mutations_over_qauntile(virus_dictionary, virus_name, mutations_over_quantile_all, quantile)
+        print('\t -Analysing mutational plasticity of genes in the parental viruses')
+        seq_analysis.mutational_breath_parental(virus_name, genbank, virus_dictionary)
 
     print('Creating heatmap for mutation counts per gene over quantile')
     seq_analysis.plot_over_quantile_heatmap(mutations_over_quantile_all, color_def, all_virus_names)
+
+
 
