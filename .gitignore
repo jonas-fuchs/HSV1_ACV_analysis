@@ -4,3 +4,4 @@ test.py
 .git/
 __pycache__
 output/
+data/sequencing_results/mutation_db.xlsx
