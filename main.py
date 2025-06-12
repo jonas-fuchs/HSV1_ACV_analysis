@@ -34,7 +34,7 @@ import re
 
 if __name__ == '__main__':
     # define global colors for mock, 4, 62 µM
-    color_def = ['grey', 'indianred', 'teal']
+    color_def = ['silver', 'tan', 'saddlebrown']
     # create output dir structure
     print('Creating output dir structure.')
     output_dir = 'output'
@@ -55,6 +55,8 @@ if __name__ == '__main__':
                 for chunk in response.iter_content(chunk_size=8192):  # Download in chunks
                     file.write(chunk)
             print('...downloaded resistance db from https://zenodo.org/records/15149867 to data/sequencing_results/.')
+        except requests.exceptions.ConnectionError as e:
+            print(f"Connection error occurred: {e}")
         except Exception as e:
             print(e)
             sys.exit('...download failed. Pls download manually from https://zenodo.org/records/15149867 and store in data/sequencing_results/mutation_db.xlsx')
@@ -86,7 +88,7 @@ if __name__ == '__main__':
     for folder in os.listdir("data/sequencing_results/detected_variants"):
         virus_path = os.path.join("data/sequencing_results/detected_variants", folder)
         if os.path.isdir(virus_path):
-            virus_name = os.path.basename(os.path.normpath(virus_path))
+            virus_name = os.path.basename(os.path.normpath(virus_path))[2:]
             all_virus_names.append(virus_name)
             reference_path = f"data/sequencing_results/reference/variants/{virus_name}.tabular"
         else:
@@ -117,7 +119,76 @@ if __name__ == '__main__':
                 UL23_UL30_over_quantile = seq_analysis.find_mutations_in_db(replicate, quantile, virus_name, table_of_published_mutations, UL23_UL30_over_quantile)
         UL23_UL30_parental = seq_analysis.find_mutations_in_db(virus_dictionary['reference'], 0, virus_name, table_of_published_mutations, UL23_UL30_parental, analyse_parental=False)
 
-    print('Creating heatmap for mutation counts per gene over quantile')
+
+
+        mutation_flanking_seq_analysis = {
+            'INS': {
+                'total': 0,
+                'homopolymer_len': [],
+                'homopolymer_type': [],
+                'gc':[]
+            },
+            'DEL': {
+                'total': 0,
+                'homopolymer_len': [],
+                'homopolymer_type': [],
+                'gc': []
+            },
+            'SNP': {
+                'total': 0,
+                'homopolymer_len': [],
+                'homopolymer_type': [],
+                'gc': []
+            }
+        }
+
+        fasta_seq = helper_functions.read_fasta(f'data/sequencing_results/reference/genbank/{virus_name}.fasta')[1]
+
+        for mutation, mutation_data in virus_dictionary['reference'].items():
+            mutation_flanking_seq_analysis[mutation_data['type']]['total'] += 1
+            position = int(mutation_data['pos']) - 1
+            if mutation_data['type'] in ['INS', 'DEL']:
+                # for INDELs check the following nucleotide and not the actual position because:
+                # T_100_TA means an insertion of A after the T at position 100 and TA_100_T means the deletion
+                # of the A after position 100
+                homo_pol_temp = helper_functions.is_homopolymeric_run(fasta_seq, position+1)
+            else:
+                # for SNPs check the actual position, -1 because vcfs are 1-based
+                homo_pol_temp = helper_functions.is_homopolymeric_run(fasta_seq, position)
+
+            if homo_pol_temp[1]:
+                mutation_flanking_seq_analysis[mutation_data['type']]['homopolymer_len'].append(homo_pol_temp[0])
+                mutation_flanking_seq_analysis[mutation_data['type']]['homopolymer_type'].append(homo_pol_temp[2])
+
+            mutation_flanking_seq_analysis[mutation_data['type']]['gc'].append(helper_functions.calc_gc(position, fasta_seq, 10))
+
+
+
+
+
+        for mu_type in ['INS', 'DEL', 'SNP']:
+            length = len(mutation_flanking_seq_analysis[mu_type]['homopolymer_len'])
+            print(mu_type, sum(mutation_flanking_seq_analysis[mu_type]['homopolymer_len'])/length, sum(mutation_flanking_seq_analysis[mu_type]['gc'])/mutation_flanking_seq_analysis[mu_type]['total'])
+            for char in set(mutation_flanking_seq_analysis[mu_type]['homopolymer_type']):
+                print(char, mutation_flanking_seq_analysis[mu_type]['homopolymer_type'].count(char))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    print('Creating heatmap for mutation counts per gene over quantile.')
     seq_analysis.plot_over_quantile_heatmap(mutations_over_quantile_all, color_def, all_virus_names)
-    print('Comparing all UL23 and UL30 mutations to already published mutations')
-    seq_analysis.plot_UL23_UL30_mutations(UL23_UL30_over_quantile, UL23_UL30_parental)
+    print('Comparing all UL23 and UL30 mutations to already published mutations.')
+    seq_analysis.plot_ul23_ul30_mutations(UL23_UL30_over_quantile, UL23_UL30_parental)
+    print('Plotting mutation enrichment over parental.')
+    seq_analysis.plot_ul23_ul30_enrichment(UL23_UL30_over_quantile)
+

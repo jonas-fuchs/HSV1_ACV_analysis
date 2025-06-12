@@ -30,7 +30,7 @@ def parental_IC50(path, outdir):
     # Plot horizontal bars starting from -6
     for i, (mean, std, name) in enumerate(zip(means, stds, IC50.columns)):
         if name.endswith('_BAC'):
-            bar_color = 'steelblue'
+            bar_color = 'slateblue'
             virus_names.append(name[:-4])
         else:
             bar_color = 'dimgrey'
@@ -51,9 +51,9 @@ def parental_IC50(path, outdir):
     ax.invert_yaxis()
     ax.set_xlim(0, 5)
     # ax.legend()
-    plt.tight_layout()
-    helper_functions.set_size(3.9, 1.3)
+    helper_functions.set_size(3.9, 1.5)
     sns.despine()
+    plt.tight_layout()
     plt.savefig(f'{outdir}/IC50_parental.pdf')
 
 
@@ -88,7 +88,9 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
             s=10 * growth.values.flatten(),  # Size of circles
             c=colors.flatten(),
             alpha=[1 if x > 1 else 0.3 for x in growth.values.flatten()],
-            zorder=100
+            zorder=100,
+            edgecolors='black',
+            linewidth=0.5,
         )
         # remember ticks
         y_ticks.append(y_pos + growth.shape[0] / 2)
@@ -99,10 +101,12 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
             virus_name = virus_name[2:]
 
         if virus_name.endswith('_BAC'):
-            y_tick_label_color.append('steelblue')
+            y_tick_label_color.append('slateblue')
             virus_name = virus_name[:-4]
         else:
             y_tick_label_color.append('black')
+
+        virus_name = virus_name.replace('_', ' ')
 
         y_tick_labels.append(virus_name)
         hline_pos.append(y_pos)
@@ -151,7 +155,7 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
         if np.isnan(bar):
             ax[1].text(x=0, y=i + 0.5, s='n.d.', va='bottom')
 
-    ax[1].barh(range(len(bars)), bars, color=bar_colors)
+    ax[1].barh(range(len(bars)), bars, color=bar_colors, linewidth=0.5, edgecolor='black')
     ax[1].plot(bars, range(len(bars)), c='black', linestyle='none', marker='o', markersize=3, markerfacecolor='white', markeredgecolor='black', markeredgewidth=0.5)
 
     if max_IC50 is not None:
@@ -165,19 +169,19 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
     # Create custom legend
     size_legend = []
     color_patches = [
-        Patch(color=color_def[0], label="untreated"),
-        Patch(color=color_def[1], label="4 µM"),
-        Patch(color=color_def[2], label="62 µM")
+        Patch(facecolor=color_def[0], label="untreated", edgecolor='black', linewidth=0.5),
+        Patch(facecolor=color_def[1], label="4 µM", edgecolor='black', linewidth=0.5),
+        Patch(facecolor=color_def[2], label="62 µM", edgecolor='black', linewidth=0.5)
     ]
-    for size in [1, 3, 5]:
+    for size in [1,2,3,4,5,6]:
         if size == 1:
-            label = 'detection limit'
+            label = '< detection limit'
         else:
             label = rf'$10^{size}$'
             label = f'{label} pfu/ml'
         size_legend.append(
             Line2D([0], [0], marker='o', color='w', markerfacecolor='black', markersize=np.sqrt(10 * size), label=label,
-                   markeredgecolor='black', alpha=0.3 if size == 1 else 1)
+                   markeredgecolor='black' if size == 1 else None, alpha=0.3 if size == 1 else 1)
         )
     ax[1].legend(handles=color_patches + size_legend, loc='upper left', frameon=False, bbox_to_anchor=(1.05, 1))
 
@@ -189,7 +193,7 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
     # export figure
     plt.tight_layout()
     sns.despine(left=True)
-    helper_functions.set_size(4, 1.5 * len(growth_files))
+    helper_functions.set_size(4, 1.3*len(growth_files))
 
     plt.savefig(f'{outdir}/growth_{basename(folder)}.pdf')
     plt.close()

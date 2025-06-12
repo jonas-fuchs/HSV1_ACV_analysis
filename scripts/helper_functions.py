@@ -142,3 +142,47 @@ def parse_gb(file_path) -> dict:
     records[record['locus']] = record
 
     return records
+
+
+def read_fasta(c_file):
+    """
+    reads lines and return the line after the header
+    """
+    with open(c_file, "r") as f:
+        for line in f:
+            if line.startswith(">"):
+                seq_id = line[1:].rstrip("\n")
+                seq_id = seq_id.split(" ")[0]
+            else:
+                sequence = line.rstrip("\n")
+
+    return seq_id, sequence
+
+
+def is_homopolymeric_run(sequence, position, min_length=3):
+    """
+    Check if pos is in homopolymer stretch
+    """
+    char = sequence[position]
+    start, end = position, position
+
+    while start > 0 and sequence[start - 1] == char:
+        start -= 1
+    while end < len(sequence) - 1 and sequence[end + 1] == char:
+        end += 1
+    run_length = end - start + 1
+
+    return run_length, run_length >= min_length, char
+
+
+def calc_gc(position, sequence, window):
+    """
+    calc gc in window slice of sequence
+    """
+
+    left = max(0, position-window)
+    right = min(position + window + 1, len(sequence))
+    seq = sequence[left:right]
+
+    return 100 * (seq.count("G") + seq.count("C")) / len(seq)
+

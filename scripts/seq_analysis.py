@@ -317,7 +317,7 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
         ]
         quantile_handle = Line2D([0], [0], color=pdf_color, linestyle='--', linewidth=1, label='95 percentile')
         all_handles = concentration_handles + [quantile_handle]
-        ax.legend(handles=all_handles, frameon=True, loc='upper left')
+        ax.legend(handles=all_handles, frameon=False, loc='upper left', ncol=2)
     # general formatting
     ax.set_xticks(list(set(x_plot_2)), x_value_labels, rotation=45, ha='right')
     ax.axhline(y=quantile, xmin=0, linestyle="--", color=pdf_color, linewidth=1)
@@ -326,7 +326,7 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
 
     # generall settings
     sns.despine()
-    set_size(x_value_counter / 6, 1.5)
+    set_size(x_value_counter / 5, 2)
     # Show the plot
     plt.savefig(f'output/seq_analysis/{virus_name}_freq_per_rep.pdf', bbox_inches='tight')
     plt.close(fig)
@@ -361,10 +361,10 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     over_quantile_matrix = pd.DataFrame(mutations_over_quantile_all).fillna(0).astype(int)
     over_quantile_matrix = over_quantile_matrix.loc[natsorted(over_quantile_matrix.index)]
 
-    fig, ax = plt.subplots(figsize=(13, 7), nrows=2, height_ratios=[17, 1], sharex=True, gridspec_kw={'hspace': 0.01})
+    fig, ax = plt.subplots(figsize=(13, 7), nrows=2, height_ratios=[17, 1.5], sharex=True, gridspec_kw={'hspace': 0.01})
 
     # create the heatmap
-    sns.heatmap(over_quantile_matrix, annot=False, fmt="d", cmap="gist_heat_r", ax=ax[0], cbar=False, linecolor='lightgrey', linewidths=0.5)
+    sns.heatmap(over_quantile_matrix, annot=False, fmt="d", cmap="Greys", ax=ax[0], cbar=False, linecolor='lightgrey', linewidths=0.5)
 
     # create the annotation in ax[1]
     previous_x = 0
@@ -385,16 +385,21 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
             continue
         if concentration == '0_uM' or i == len(over_quantile_matrix.columns) - 1:
             virus_switch_pos.append(i)
-        ax[1].hlines(xmin=previous_x, xmax=i + 1, y=1, linewidth=20, color=color_dict[previous_concentration])
+        ax[1].hlines(xmin=previous_x, xmax=i + 1, y=1, linewidth=12, color=color_dict[previous_concentration])
         previous_x = i
         previous_concentration = concentration
 
     # define which ticks to plot, their location and plot h lines
     x_ticks = []
-    for i, pos in enumerate(virus_switch_pos):
+    for i, (pos, name) in enumerate(zip(virus_switch_pos, all_virus_names)):
         if i + 1 != len(virus_switch_pos):
             ax[0].vlines(x=pos, ymin=0, ymax=len(over_quantile_matrix.columns), colors='black', linewidth=1)
             x_ticks.append(virus_switch_pos[i + 1] - (virus_switch_pos[i + 1] - pos) / 2)
+            ax[1].hlines(xmin=pos,
+                         xmax=virus_switch_pos[i + 1] + 1,
+                         y=0,
+                         linewidth=12,
+                         color='slateblue' if name.endswith('_BAC') else 'black')
         else:
             ax[0].vlines(x=pos + 0.95, ymin=0, ymax=len(over_quantile_matrix.columns), colors='black', linewidth=1)
     # set ticks
@@ -403,29 +408,29 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     for name in all_virus_names:
         if name.endswith('_BAC'):
             x_labels.append(name.rstrip('_BAC'))
-            x_label_colors.append('steelblue')
         else:
             x_labels.append(name)
-            x_label_colors.append('black')
+
+    ax[1].set_xticks(x_ticks)
     ax[1].set_xticks(x_ticks)
     ax[1].set_xticklabels(x_labels)
     ax[1].set_yticks([])
+    ax[1].set_ylim(bottom=-0.5, top=1.5)
     for xtick, color in zip(ax[1].get_xticklabels(), x_label_colors):
         xtick.set_color(color)
     ax[0].set_ylabel('HSV-1 genes')
-    ax[1].set_ylabel('ACV concentration', rotation='horizontal', ha='right', va='center')
 
     x_tick_legend = [
-        Line2D([0], [0], color='steelblue', lw=4, label='BAC-derived'),
+        Line2D([0], [0], color='slateblue', lw=4, label='BAC-derived'),
         Line2D([0], [0], color='black', lw=4, label='Isolate'),
     ]
 
     # create a custom legend
     cmap_legend = [
-        Patch(facecolor=plt.cm.gist_heat_r(0), label='0', edgecolor='grey', linewidth=0.5),
-        Patch(facecolor=plt.cm.gist_heat_r(0.33), label='1', edgecolor='grey', linewidth=0.5),
-        Patch(facecolor=plt.cm.gist_heat_r(0.66), label='2', edgecolor='grey', linewidth=0.5),
-        Patch(facecolor=plt.cm.gist_heat_r(0.99), label='3', edgecolor='grey', linewidth=0.5),
+        Patch(facecolor=plt.cm.Greys(0), label='0', edgecolor='grey', linewidth=0.5),
+        Patch(facecolor=plt.cm.Greys(0.33), label='1', edgecolor='grey', linewidth=0.5),
+        Patch(facecolor=plt.cm.Greys(0.66), label='2', edgecolor='grey', linewidth=0.5),
+        Patch(facecolor=plt.cm.Greys(0.99), label='3', edgecolor='grey', linewidth=0.5),
     ]
     concentration_legend = [
         Patch(facecolor=color_dict['0_uM'], label='0 µM'),
@@ -450,6 +455,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     # save the figure
     sns.despine(left=True, bottom=True)
     plt.savefig('output/seq_analysis/mutation_per_gene_heatmap.pdf')
+    plt.close()
 
 
 def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary: dict):
@@ -510,9 +516,9 @@ def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary:
     ax2 = ax.twinx()
     x = np.arange(len(mutations_per_gene.columns))  # the label locations
     # plot
-    ax.bar(x, mutations_per_gene.loc["normalized_syn"], 0.8, label='non-coding', color='gray')
+    ax.bar(x, mutations_per_gene.loc["normalized_syn"], 0.8, label='synonymous', color='gray')
     ax.bar(x, mutations_per_gene.loc["normalized_non_syn"], 0.8, bottom=mutations_per_gene.loc["normalized_syn"],
-                  label='coding', color='skyblue')
+                  label='non-synonymous', color='skyblue')
     ax2.plot(x, mutations_per_gene.loc['mean_coverage'], label='mean coverage', marker='.', markersize=8, ls='--',
              color='grey')
     # axis formatiing
@@ -635,7 +641,7 @@ def adjust_array_min_distance(values: list, min_distance: float, max_iterations:
     return values.tolist()
 
 
-def plot_UL23_UL30_mutations(UL23_UL30_over_quantile: dict, UL23_UL30_parental:dict):
+def plot_ul23_ul30_mutations(UL23_UL30_over_quantile: dict, UL23_UL30_parental:dict):
     """
     Protein overview for viral TK and Pol
 
@@ -644,9 +650,9 @@ def plot_UL23_UL30_mutations(UL23_UL30_over_quantile: dict, UL23_UL30_parental:d
 
     """
     color_dict = {
-        'NON_SYN': 'peru',
-        'FRAMESHIFT': 'grey',
-        'OTHER': 'cadetblue'
+        'NON_SYN': 'cadetblue',
+        'FRAMESHIFT': 'goldenrod',
+        'OTHER': 'grey'
     }
 
     resistance_dict = {
@@ -722,8 +728,73 @@ def plot_UL23_UL30_mutations(UL23_UL30_over_quantile: dict, UL23_UL30_parental:d
 
         # control axes
         plt.xlabel('amino acid position')
-        plt.ylabel('N° unique viruses with mutation')
+        plt.ylabel('n viruses')
         sns.despine(bottom=True)
         plt.tight_layout()
         plt.savefig(f'output/seq_analysis/{gene}_mutations.pdf')
+        plt.close()
+
+
+def plot_ul23_ul30_enrichment(UL23_UL30_over_quantile: dict):
+    """
+    :param UL23_UL30_over_quantile: dictionary with enriched mutations
+    linked scatter plot for mutation enrichment compared to parental
+    """
+    x_values, x_labels, current_x_value = [], [], 0
+
+    fig, ax = plt.subplots(figsize=(15, 3.5))
+
+    for gene in UL23_UL30_over_quantile:
+        for mut in UL23_UL30_over_quantile[gene]:
+            x_labels.append(f'{gene} ({mut})')
+            current_x_value += 2
+            x_values.append(current_x_value)
+            previous_strains = set()
+
+            for rep in UL23_UL30_over_quantile[gene][mut]['present_in_parental']:
+                if rep[1][0] >= rep[1][1]:
+                    y_value = rep[1][0] - rep[1][1]
+                else:
+                    y_value = rep[1][0] + rep[1][1]
+
+                y_value = y_value * 100
+                y_value_2 = rep[1][0] * 100
+
+                if y_value == 0:
+                    y_value = 0.01
+                    if rep[2] not in previous_strains:
+                        y_value = 0.01 + 0.01 * len(previous_strains)
+
+                ax.scatter(current_x_value - 0.75, y_value, c='mediumblue' if y_value > 0.03 else 'grey', marker='s',
+                           edgecolors='black', s=50)
+                ax.scatter(current_x_value + 0.75, y_value_2, c='lightsteelblue', marker='o', edgecolors='black', s=50)
+                ax.plot([current_x_value - 0.75, current_x_value + 0.75], [y_value, y_value_2], c='black', zorder=-1,
+                        linewidth=0.5, linestyle='dashed')
+
+                previous_strains.add(rep[2])
+
+    ax.text(current_x_value, 0.05, s='detection limit')
+
+    ax.set_xticks(x_values)
+    ax.set_xticklabels(x_labels, rotation=45, ha='right')
+    ax.axhline(0.04, color='black', linestyle='--', linewidth=0.5)
+
+    # legend
+    color_legend_elements = [
+        Line2D([0], [0], color=color, label=label, linestyle='', markersize=8, marker=marker, markeredgecolor='black')
+        for label, color, marker in zip(
+            ['parental (detected)', 'parental (not detected)', 'selected'],
+            ['mediumblue', 'grey', 'lightsteelblue'],
+            ['s', 's', 'o']
+        )
+    ]
+    plt.legend(handles=color_legend_elements, loc="center", ncols=3, bbox_to_anchor=(0.5, 1.1), frameon=False)
+
+    ax.set_yscale('log')
+    plt.ylabel('variant frequency (%)')
+    fig.tight_layout()
+    sns.despine()
+    plt.savefig(f'output/seq_analysis/UL23_UL30_mutation_enrichment.pdf')
+    plt.close()
+
 
