@@ -2,6 +2,7 @@
 some general helper functions
 """
 
+import primer3
 import matplotlib.pyplot as plt
 from os import listdir
 from os.path import isfile, join, isdir
@@ -186,3 +187,101 @@ def calc_gc(position, sequence, window):
 
     return 100 * (seq.count("G") + seq.count("C")) / len(seq)
 
+
+def is_repeat(position: int, sequence: str, repeat_length: int, min_repeats: int) -> dict:
+    """
+    :param position: nt position to check for repeat
+    :param sequence: sequence to check
+    :param repeat_length: length of repeat sequence (e.g. 2 for dinucleotide-repeats)
+    :param min_repeats: how many times the repeat has to be present
+
+    return: dict (repeat True/False, repeat count, sequence that was repeated)
+    """
+
+    repeat_dict = {
+        'is repeat': False,
+        'repeat count': 0,
+        'repeat sequence': ''
+    }
+
+
+    current_repeat_count = 0
+    current_repeat_sequence = None
+
+    for i in range(repeat_length):
+        # check if the current window lies outside sequence bounds
+        if position - i < 0:
+            continue
+        if position-i+repeat_length > len(sequence):
+            continue
+        # ini the windows
+        window_start = position - i
+        window_end = position -i + repeat_length
+        window_seq = sequence[window_start:window_end]
+
+        # exclude mono-stretches and ambiguous nucleotides
+        if len(set(window_seq)) == 1 or not set(window_seq).issubset(set('ATCG')):
+            continue
+        # check the left side if we find the same sequence
+        n = 1
+        while sequence[window_start-repeat_length*n:window_end-repeat_length*n] == window_seq and window_start-repeat_length*n >= 0:
+            current_repeat_sequence = sequence[window_start:window_end]
+            current_repeat_count += 1
+            n += 1
+        # check the right side if we find the same sequence
+        n = 1
+        while sequence[window_start+repeat_length*n:window_end+repeat_length*n] == window_seq and window_start+repeat_length*n <= len(sequence):
+            current_repeat_sequence = sequence[window_start:window_end]
+            current_repeat_count += 1
+            n += 1
+        # check if the current repeat is larger than the previous repeat and if it has the min length
+        if current_repeat_count > repeat_dict['repeat count'] and current_repeat_count >= min_repeats:
+            repeat_dict['is repeat'] = True
+            repeat_dict['repeat count'] = current_repeat_count
+            repeat_dict['repeat sequence'] = current_repeat_sequence
+
+        # reset repeat counter
+        current_repeat_count = 0
+
+
+    return repeat_dict
+
+
+def check_seq_patterns(mut_dict: dict, fasta_seq: str, position: int):
+    """
+    check sequence patterns around a position
+    """
+    # check deltaG
+    mut_dict['delta_g'].append(primer3.calc_hairpin(fasta_seq[position - 10:position + 10]).dg)
+    # check homopolymers
+    homo_pol = is_homopolymeric_run(fasta_seq, position)
+    if homo_pol[1]:
+        mut_dict['homopolymer_len'].append(homo_pol[0])
+        mut_dict['homopolymer_type'].append(homo_pol[2])
+    else:
+        # check flanking homopolymers
+        for flanking in [-1, +1]:
+            homo_pol_flank = is_homopolymeric_run(fasta_seq, position + flanking)
+            if homo_pol_flank[1]:
+                mut_dict['flanking_homopolymer_len'].append(
+                    homo_pol_flank[0])
+                mut_dict['flanking_homopolymer_type'].append(
+                    homo_pol_flank[2])
+                break
+
+    # check gc
+    mut_dict['gc'].append(calc_gc(position, fasta_seq, 10))
+    dinuc_repeats = is_repeat(position, fasta_seq, repeat_length=2, min_repeats=1)
+    if dinuc_repeats['is repeat']:
+        mut_dict['dinucleotide_repeats_len'].append(dinuc_repeats['repeat count'])
+        mut_dict['dinucleotide_repeats_type'].append(dinuc_repeats['repeat sequence'])
+    else:
+        trinuc_repeats = is_repeat(position, fasta_seq, repeat_length=3, min_repeats=1)
+        if trinuc_repeats['is repeat']:
+            mut_dict['trinucleotide_repeats_len'].append(trinuc_repeats['repeat count'])
+            mut_dict['trinucleotide_repeats_type'].append(trinuc_repeats['repeat sequence'])
+        else:
+            four_nuc_repeats = is_repeat(position, fasta_seq, repeat_length=4, min_repeats=1)
+            if four_nuc_repeats['is repeat']:
+                mut_dict['quadronucleotide_repeats_len'].append(four_nuc_repeats['repeat count'])
+                mut_dict['quadronucleotide_repeats_type'].append(four_nuc_repeats['repeat sequence'])

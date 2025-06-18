@@ -6,22 +6,22 @@ Here will be some info about this script in the future!
 
 
 # import libs
-import os, re
+import random
+import re
 import numpy as np
 import matplotlib.pyplot as plt
-import matplotlib.colors
 from matplotlib.patches import Patch
-from matplotlib.lines import Line2D
 from matplotlib.colors import to_rgba
 import pandas as pd
 import seaborn as sns
-from natsort import natsort_keygen, natsorted
+from natsort import natsorted
 from matplotlib.lines import Line2D
+import matplotlib.patches as mpatches
 from scipy.stats import lognorm, norm, gamma, weibull_min, expon, kstest
 
 
 # own
-from scripts.helper_functions import get_files, list_folder_names, set_size
+from scripts import helper_functions
 
 
 def read_tabular(data_path: str, af_cutoff: float, filter_as_effect: bool, genbank: dict, virus_name: str) -> dict:
@@ -164,11 +164,11 @@ def create_virus_dictionary(virus_path: str, reference_path: str, cutoff: float,
     virus_dictionary = {}
     virus_dictionary['reference'] = read_tabular(reference_path, af_cutoff=cutoff, filter_as_effect=filter_as_effect, genbank=genbank, virus_name=virus_name)  # add reference file to dict
 
-    for concentration in list_folder_names(virus_path):
+    for concentration in helper_functions.list_folder_names(virus_path):
         concentration_folder_path = f'{virus_path}/{concentration}'  # define the concentration path
         virus_dictionary[concentration] = []  # ini list for virus dictionary
         # read in each of the files and compare to reference
-        for file in get_files(concentration_folder_path):
+        for file in helper_functions.get_files(concentration_folder_path):
             sample = read_tabular(file, af_cutoff=cutoff, filter_as_effect=filter_as_effect, genbank=genbank, virus_name=virus_name)
             virus_dictionary[concentration].append(
                 #sample
@@ -299,7 +299,7 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
     ax.set_xlabel('Δ variant frequency at 0 µM')
     ax.set_ylabel('counts per bin')
     sns.despine()
-    set_size(1.5, 1.5)
+    helper_functions.set_size(1.5, 1.5)
     plt.savefig(f'output/seq_analysis/{virus_name}_cumulative_freq.pdf', bbox_inches='tight')
     plt.close(fig)
 
@@ -326,7 +326,7 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
 
     # generall settings
     sns.despine()
-    set_size(x_value_counter / 5, 2)
+    helper_functions.set_size(x_value_counter / 5, 2)
     # Show the plot
     plt.savefig(f'output/seq_analysis/{virus_name}_freq_per_rep.pdf', bbox_inches='tight')
     plt.close(fig)
@@ -798,3 +798,164 @@ def plot_ul23_ul30_enrichment(UL23_UL30_over_quantile: dict):
     plt.close()
 
 
+def analyse_patterns(virus_name: str, virus_dictionary: dict) -> dict:
+    """
+    :param virus_name: virus name
+    :param virus_dictionary: virus dictionary
+
+    :return: mutation_patterns
+    """
+
+    mutation_patterns = {}
+    for mut_type in ['INS', 'DEL', 'SNP', 'random positions']:
+        mutation_patterns[mut_type] = {
+            'total': 0,
+            'homopolymer_len': [],
+            'homopolymer_type': [],
+            'flanking_homopolymer_len': [],
+            'flanking_homopolymer_type': [],
+            'dinucleotide_repeats_len': [],
+            'dinucleotide_repeats_type': [],
+            'trinucleotide_repeats_len': [],
+            'trinucleotide_repeats_type': [],
+            'quadronucleotide_repeats_len': [],
+            'quadronucleotide_repeats_type': [],
+            'gc': [],
+            'delta_g': []
+        }
+
+    fasta_seq = helper_functions.read_fasta(f'data/sequencing_results/reference/genbank/{virus_name}.fasta')[1]
+
+    # sample random position reproducible over the genome and test
+    # analogous to actual mutations
+    random.seed(42 + len(virus_name))  # reproducible random seed
+    random_positions = random.sample(range(0, len(fasta_seq) + 1), 500)
+    for position in random_positions:
+        if fasta_seq[position] == 'N':
+            continue
+        mutation_patterns['random positions']['total'] += 1
+        # check different patterns
+        helper_functions.check_seq_patterns(mutation_patterns['random positions'], fasta_seq, position)
+
+    # check the actual positions
+    for mutation, mutation_data in virus_dictionary['reference'].items():
+        mutation_patterns[mutation_data['type']]['total'] += 1
+        position = int(mutation_data['pos']) - 1  # convert to zero based
+        # for INDELs check the following nucleotide and not the actual position because:
+        # T_100_TA means an insertion of A after the T at position 100 and TA_100_T means the deletion
+        # of the A after position 100
+        if mutation_data['type'] in ['INS', 'DEL']:
+            position = position + 1
+        # check different patterns
+        helper_functions.check_seq_patterns(mutation_patterns[mutation_data['type']], fasta_seq, position)
+
+    return mutation_patterns
+
+def plot_seq_patterns(mutation_patterns_all: dict):
+    """
+    Plot detected mutation patterns
+
+    :param mutation_patterns_all: dcit with mutation patterns
+    """
+    for pattern in ['homopolymer_len', 'flanking_homopolymer_len', 'dinucleotide_repeats_len', 'trinucleotide_repeats_len', 'quadronucleotide_repeats_len', 'gc', 'delta_g']:
+        main_x_values = []
+        additional_x_values = []
+        mutation_types = []
+
+        for virus in mutation_patterns_all:
+            for mutation_type in mutation_patterns_all[virus]:
+                additional_data = None
+                if pattern in ['gc', 'delta_g']:
+                    data = sum(mutation_patterns_all[virus][mutation_type][pattern]) / mutation_patterns_all[virus][mutation_type]['total']
+                else:
+                    additional_data = sum(mutation_patterns_all[virus][mutation_type][pattern]) / len(mutation_patterns_all[virus][mutation_type][pattern])
+                    data = len(mutation_patterns_all[virus][mutation_type][pattern]) / mutation_patterns_all[virus][mutation_type]['total'] * 100
+                main_x_values.append(data)
+                additional_x_values.append(additional_data)
+                mutation_types.append(mutation_type)
+
+
+
+        for x_values, length in zip([main_x_values, additional_x_values], [False, True]):
+            if x_values[0] is None:
+                continue
+            fig, ax = plt.subplots(figsize=(3, 4))
+            sns.stripplot(x=mutation_types,
+                          y=x_values,
+                          edgecolor='black',
+                          color='grey',
+                          ax=ax,
+                          linewidth=0.5,
+                          size=6)
+            sns.boxplot(showmeans=True,
+                        meanline=True,
+                        meanprops={'color': 'k', 'ls': '-', 'lw': 2},
+                        medianprops={'visible': False},
+                        whiskerprops={'visible': False},
+                        zorder=10,
+                        x=mutation_types,
+                        y=x_values,
+                        showfliers=False,
+                        showbox=False,
+                        showcaps=False,
+                        ax=ax)
+            plt.ylabel('%')
+            if pattern == 'delta_g':
+                plt.ylim(-2000, 0)
+                plt.ylabel(r'$kg·m^{2}·s^{−2}$')
+            elif pattern == 'gc':
+                plt.ylim(50, 100)
+            elif length:
+                plt.ylim(0, 10)
+                plt.ylabel('number of repeats')
+            else:
+                plt.ylim(0, 100)
+            plt.xticks(rotation=45, ha='right')
+
+            title = pattern.replace('_len', '').replace('_', ' ') if not length else pattern.replace('_len',
+                                                                                                     ' length').replace('_',
+                                                                                                                        ' ')
+            plt.tight_layout()
+            sns.despine()
+            plt.savefig(f'output/supplement/{title}.pdf')
+            plt.close()
+
+
+def plot_mutation_types_per_virus(mutation_patterns_all: dict):
+    """
+    Plot the distribution of mutation types per virus with swapped x and y axes.
+    :param mutation_patterns_all: dict with mutation patterns
+    """
+    plt.figure(figsize=(10, 4))
+
+    legend = []
+    bar_positions = []
+    virus_labels = []
+
+    for idx, virus in enumerate(mutation_patterns_all):
+        x_value = 0
+        total_number = mutation_patterns_all[virus]['INS']['total'] + mutation_patterns_all[virus]['DEL']['total'] + \
+                       mutation_patterns_all[virus]['SNP']['total']
+        for mutation_type, color in zip(['INS', 'DEL', 'SNP'], ['grey', 'steelblue', 'peru']):
+            # for the first virus create the legend
+            if virus == list(mutation_patterns_all.keys())[0]:
+                legend.append(mpatches.Patch(color=color, label=mutation_type))
+            new_x_value = mutation_patterns_all[virus][mutation_type]['total'] / total_number * 100
+            virus_sanitized = virus.replace('_BAC', ' (BAC)').replace('_', ' ')
+            plt.barh(virus_sanitized, new_x_value, left=x_value, color=color, edgecolor='black')
+            x_value += new_x_value
+
+        bar_positions.append(idx)
+        virus_labels.append(virus_sanitized)
+
+        # add total number
+        plt.text(100, virus_sanitized, f'n={total_number}', va='center', ha='left', color='white')
+
+    plt.legend(handles=legend, bbox_to_anchor=(0, 1.1), loc='upper left', frameon=False, ncol=3)
+    sns.despine()
+
+    plt.xlabel('%')
+    plt.yticks(bar_positions, virus_labels)
+    plt.tight_layout()
+    plt.savefig('output/supplement/detected_mutation_types.pdf')
+    plt.close()
