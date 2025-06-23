@@ -916,9 +916,7 @@ def plot_seq_patterns(mutation_patterns_all: dict):
                 plt.ylim(0, 40)
             plt.xticks(rotation=45, ha='right')
 
-            title = pattern.replace('_len', '').replace('_', ' ') if not length else pattern.replace('_len',
-                                                                                                     ' length').replace('_',
-                                                                                                                        ' ')
+            title = pattern.replace('_len', '').replace('_', ' ') if not length else pattern.replace('_len',' length').replace('_',' ')
             plt.tight_layout()
             sns.despine()
             plt.savefig(f'output/supplement/{title}.pdf')

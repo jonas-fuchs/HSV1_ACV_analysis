@@ -291,29 +291,34 @@ def check_seq_patterns(mut_dict: dict, fasta_seq: str, position: int):
                 mut_dict['quadronucleotide_repeats_type'].append(four_nuc_repeats['repeat sequence'])
 
 
-def calc_statistics(flat_data: list, custom_labels: list):
+def calc_statistics(data, custom_labels=None):
     """
     Perform ANOVA or Welch's ANOVA depending on the equality of variances,
     along with a post-hoc analysis if the test is significant.
-
-    Parameters:
-    - flat_data: list of numerical scores.
-    - custom_labels: list of group names (same length as `flat_data`).
     """
-    log = ""
-    post_hoc_results = None
+    log, post_hoc_results = "", None
 
-    # Input validation
-    if len(flat_data) != len(custom_labels):
-        raise ValueError("Length of `flat_data` and `custom_labels` must be the same.")
+    # Detect input type
+    if isinstance(data, pd.DataFrame):
+        # Process DataFrame input
+        flat_data = data.melt(var_name='group', value_name='score').dropna()
+        flat_data['score'] = pd.to_numeric(flat_data['score'], errors='coerce')  # Ensure numeric scores
+        flat_scores = flat_data['score'].tolist()
+        group_labels = flat_data['group'].tolist()
+    elif isinstance(data, list):
+        if custom_labels is None:
+            raise ValueError("For list input, `custom_labels` must be provided.")
+        if len(data) != len(custom_labels):
+            raise ValueError("Length of `data` and `custom_labels` must be the same.")
+        flat_scores = data
+        group_labels = custom_labels
+    else:
+        raise ValueError("`data` must be either a pandas DataFrame or a list.")
 
-    if len(set(custom_labels)) < 2:
-        raise ValueError("At least two unique groups are required for ANOVA.")
-
-    # Combine data into a DataFrame
+    # Combine data into a DataFrame for analysis
     values_to_test = pd.DataFrame({
-        'score': flat_data,
-        'group': custom_labels
+        'score': flat_scores,
+        'group': group_labels
     })
 
     # Group data by unique labels for variance testing
@@ -351,9 +356,9 @@ def calc_statistics(flat_data: list, custom_labels: list):
             log += "Using Games-Howell for post-hoc analysis.\n"
             post_hoc_results = pg.pairwise_gameshowell(dv='score', between='group', data=values_to_test)
 
-        log += f"\n{post_hoc_results.to_string(index=False)}\n"
+        # Convert full DataFrame to string and append to log
+        log += f"\nFull Post-Hoc Results:\n{post_hoc_results.to_string(index=False)}\n"
     else:
         log += "ANOVA was not significant. No post-hoc test performed.\n"
-
 
     return post_hoc_results, log

@@ -27,6 +27,8 @@ import pandas as pd
 
 
 if __name__ == '__main__':
+    # set standard numbering format
+    pd.set_option('display.float_format', lambda x: '%.9f' % x)
     # define global colors for mock, 4, 62 µM
     color_def = ['silver', 'tan', 'saddlebrown']
     # create output dir structure

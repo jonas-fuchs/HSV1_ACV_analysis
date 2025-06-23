@@ -49,12 +49,14 @@ def parental_IC50(path, outdir):
     ax.set_yticklabels(virus_names)
     ax.set_xlabel(r'$IC_{50}$')
     ax.invert_yaxis()
-    ax.set_xlim(0, 5)
+    ax.set_xscale('log')
+    ax.set_xlim(right=10)
     # ax.legend()
     helper_functions.set_size(3.9, 1.5)
     sns.despine()
     plt.tight_layout()
     plt.savefig(f'{outdir}/IC50_parental.pdf')
+    plt.close()
 
 
 def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, max_IC50 = None) -> None:
@@ -102,7 +104,7 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
 
         if virus_name.endswith('_BAC'):
             y_tick_label_color.append('slateblue')
-            virus_name = virus_name[:-4]
+            virus_name = virus_name.replace('_BAC', ' ')
         else:
             y_tick_label_color.append('black')
 
@@ -114,13 +116,19 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
 
         # add bar data for the second plot to one list
         ic50 = pd.read_csv(f'{ic50_dir}/{basename(file)}', sep='\t', header=0, index_col=0, decimal=',')
-
+        # ic50 values are log normally distributed. transform prior testing
+        multiple_comp, log = helper_functions.calc_statistics(ic50.map(lambda x: np.log10(x) if x > 0 else np.nan))
         for molarity, color in zip(['0 µM', '4 µM', '62 µM'], color_def):
             bar_colors = bar_colors + [color] * 3
             try:
                 bars = bars + list(ic50[molarity])
             except KeyError:
                 bars = bars + [np.nan] * 3
+        # print stats to log file
+        stat_file = f'output/statistics/{virus_name}_BAC_IC50.txt' if virus_name.endswith(' ') else f'output/statistics/{virus_name}_IC50.txt'
+
+        with open(stat_file, 'w') as f:
+            print(log, file=f)
 
     # Add alternating row shadows
     for i in range(3, y_pos, 9):
@@ -148,24 +156,16 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
     ax[0].invert_yaxis()
     ax[0].set_xlim(-0.5, growth.shape[1] - 0.5)
     ax[0].set_xlabel('d.p.i')
-
-    # create bar chart on the right
+    ax[1].barh(range(len(bars)), bars, color=bar_colors, linewidth=0.5, edgecolor='black')
+    ax[1].plot(bars, range(len(bars)), c='black', linestyle='none', marker='o', markersize=3, markerfacecolor='white', markeredgecolor='black', markeredgewidth=0.5)
+    ax[1].set_xscale('log')
+    ax[1].set_xlim(right=max_IC50)
+    ax[1].set_xlabel(r'$IC_{50}$' + ' day 7')
+    ax[1].tick_params(axis='y', which='both', length=0)
     # handle nan values
     for i, bar in enumerate(bars):
         if np.isnan(bar):
-            ax[1].text(x=0, y=i + 0.5, s='n.d.', va='bottom')
-
-    ax[1].barh(range(len(bars)), bars, color=bar_colors, linewidth=0.5, edgecolor='black')
-    ax[1].plot(bars, range(len(bars)), c='black', linestyle='none', marker='o', markersize=3, markerfacecolor='white', markeredgecolor='black', markeredgewidth=0.5)
-
-    if max_IC50 is not None:
-        lim = [-max(bars)/10, max_IC50]
-    else:
-        lim = -max(bars)/10
-
-    ax[1].set_xlim(lim)
-    ax[1].set_xlabel(r'$IC_{50}$' + ' day 7')
-    ax[1].tick_params(axis='y', which='both', length=0)
+            ax[1].text(x=ax[1].get_xlim()[0], y=i + 0.5, s='n.d.', va='bottom')
     # Create custom legend
     size_legend = []
     color_patches = [
@@ -194,6 +194,5 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
     plt.tight_layout()
     sns.despine(left=True)
     helper_functions.set_size(4, 1.3*len(growth_files))
-
     plt.savefig(f'{outdir}/growth_{basename(folder)}.pdf')
     plt.close()
