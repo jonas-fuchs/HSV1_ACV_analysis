@@ -35,7 +35,7 @@ if __name__ == '__main__':
     if exists(output_dir):
         shutil.rmtree(output_dir)
     os.makedirs(output_dir)
-    for sub_dir in ['growth', 'seq_analysis', 'supplement']:
+    for sub_dir in ['growth', 'seq_analysis', 'supplement', 'statistics']:
         os.makedirs(os.path.join(output_dir, sub_dir))
     # download mutation db from zenodo
     print('Checking for resistance db...')

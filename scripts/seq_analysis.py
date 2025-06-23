@@ -650,9 +650,9 @@ def plot_ul23_ul30_mutations(UL23_UL30_over_quantile: dict, UL23_UL30_parental:d
 
     """
     color_dict = {
-        'NON_SYN': 'cadetblue',
-        'FRAMESHIFT': 'goldenrod',
-        'OTHER': 'grey'
+        'NON_SYN': 'lightsteelblue',
+        'FRAMESHIFT': 'darkgoldenrod',
+        'OTHER': 'black'
     }
 
     resistance_dict = {
@@ -851,15 +851,16 @@ def analyse_patterns(virus_name: str, virus_dictionary: dict) -> dict:
 
     return mutation_patterns
 
+
 def plot_seq_patterns(mutation_patterns_all: dict):
     """
     Plot detected mutation patterns
 
-    :param mutation_patterns_all: dcit with mutation patterns
+    :param mutation_patterns_all: dict with mutation patterns
     """
     for pattern in ['homopolymer_len', 'flanking_homopolymer_len', 'dinucleotide_repeats_len', 'trinucleotide_repeats_len', 'quadronucleotide_repeats_len', 'gc', 'delta_g']:
-        main_x_values = []
-        additional_x_values = []
+        main_y_values = []
+        additional_y_values = []
         mutation_types = []
 
         for virus in mutation_patterns_all:
@@ -870,18 +871,19 @@ def plot_seq_patterns(mutation_patterns_all: dict):
                 else:
                     additional_data = sum(mutation_patterns_all[virus][mutation_type][pattern]) / len(mutation_patterns_all[virus][mutation_type][pattern])
                     data = len(mutation_patterns_all[virus][mutation_type][pattern]) / mutation_patterns_all[virus][mutation_type]['total'] * 100
-                main_x_values.append(data)
-                additional_x_values.append(additional_data)
+                main_y_values.append(data)
+                additional_y_values.append(additional_data)
                 mutation_types.append(mutation_type)
 
-
-
-        for x_values, length in zip([main_x_values, additional_x_values], [False, True]):
-            if x_values[0] is None:
+        for y_values, length in zip([main_y_values, additional_y_values], [False, True]):
+            if y_values[0] is None:
                 continue
+            # calc statistics
+            multiple_comp, log = helper_functions.calc_statistics(y_values, mutation_types)
+
             fig, ax = plt.subplots(figsize=(3, 4))
             sns.stripplot(x=mutation_types,
-                          y=x_values,
+                          y=y_values,
                           edgecolor='black',
                           color='grey',
                           ax=ax,
@@ -894,7 +896,7 @@ def plot_seq_patterns(mutation_patterns_all: dict):
                         whiskerprops={'visible': False},
                         zorder=10,
                         x=mutation_types,
-                        y=x_values,
+                        y=y_values,
                         showfliers=False,
                         showbox=False,
                         showcaps=False,
@@ -907,9 +909,11 @@ def plot_seq_patterns(mutation_patterns_all: dict):
                 plt.ylim(50, 100)
             elif length:
                 plt.ylim(0, 10)
-                plt.ylabel('number of repeats')
-            else:
+                plt.ylabel('average number of repeats')
+            elif pattern == 'homopolymer_len':
                 plt.ylim(0, 100)
+            else:
+                plt.ylim(0, 40)
             plt.xticks(rotation=45, ha='right')
 
             title = pattern.replace('_len', '').replace('_', ' ') if not length else pattern.replace('_len',
@@ -919,6 +923,10 @@ def plot_seq_patterns(mutation_patterns_all: dict):
             sns.despine()
             plt.savefig(f'output/supplement/{title}.pdf')
             plt.close()
+
+            # export stats
+            with open(f'output/statistics/{title}.txt', 'w') as f:
+                print(log, file=f)
 
 
 def plot_mutation_types_per_virus(mutation_patterns_all: dict):
@@ -949,7 +957,7 @@ def plot_mutation_types_per_virus(mutation_patterns_all: dict):
         virus_labels.append(virus_sanitized)
 
         # add total number
-        plt.text(100, virus_sanitized, f'n={total_number}', va='center', ha='left', color='white')
+        plt.text(100, virus_sanitized, f'n={total_number}  ', va='center', ha='right', color='white')
 
     plt.legend(handles=legend, bbox_to_anchor=(0, 1.1), loc='upper left', frameon=False, ncol=3)
     sns.despine()

@@ -4,6 +4,10 @@ some general helper functions
 
 import primer3
 import matplotlib.pyplot as plt
+from scipy import stats
+from statsmodels.stats.multicomp import pairwise_tukeyhsd
+import pingouin as pg
+import pandas as pd
 from os import listdir
 from os.path import isfile, join, isdir
 
@@ -285,3 +289,71 @@ def check_seq_patterns(mut_dict: dict, fasta_seq: str, position: int):
             if four_nuc_repeats['is repeat']:
                 mut_dict['quadronucleotide_repeats_len'].append(four_nuc_repeats['repeat count'])
                 mut_dict['quadronucleotide_repeats_type'].append(four_nuc_repeats['repeat sequence'])
+
+
+def calc_statistics(flat_data: list, custom_labels: list):
+    """
+    Perform ANOVA or Welch's ANOVA depending on the equality of variances,
+    along with a post-hoc analysis if the test is significant.
+
+    Parameters:
+    - flat_data: list of numerical scores.
+    - custom_labels: list of group names (same length as `flat_data`).
+    """
+    log = ""
+    post_hoc_results = None
+
+    # Input validation
+    if len(flat_data) != len(custom_labels):
+        raise ValueError("Length of `flat_data` and `custom_labels` must be the same.")
+
+    if len(set(custom_labels)) < 2:
+        raise ValueError("At least two unique groups are required for ANOVA.")
+
+    # Combine data into a DataFrame
+    values_to_test = pd.DataFrame({
+        'score': flat_data,
+        'group': custom_labels
+    })
+
+    # Group data by unique labels for variance testing
+    grouped_data = [values_to_test[values_to_test['group'] == group]['score'].values
+                    for group in values_to_test['group'].unique()]
+
+    # Check for sufficient group size
+    group_sizes = [len(group) for group in grouped_data]
+    if any(size < 2 for size in group_sizes):
+        raise ValueError("Each group must contain at least two observations.")
+
+    # Test for equal variances using Levene's test
+    levene_stat, levene_p = stats.levene(*grouped_data, center='mean')
+    log += f"Levene's test for equal variances: stat={levene_stat:.4f}, p={levene_p:.4f}\n"
+
+    if levene_p > 0.05:
+        log += "Variances are equal. Using one-way ANOVA.\n"
+        f_statistic, p_value = stats.f_oneway(*grouped_data)
+    else:
+        log += "Variances are not equal. Using Welch's ANOVA.\n"
+        welch_result = pg.welch_anova(dv='score', between='group', data=values_to_test)
+        f_statistic = welch_result['F'][0]
+        p_value = welch_result['p-unc'][0]
+
+    log += f"ANOVA Results: F={f_statistic:.4f}, p={p_value:.4f}\n"
+
+    # Perform post-hoc test if ANOVA is significant
+    if p_value <= 0.05:
+        log += f"ANOVA was significant (p={p_value:.5f}). Performing post-hoc test.\n"
+
+        if levene_p > 0.05:
+            log += "Using Tukey's HSD for post-hoc analysis.\n"
+            post_hoc_results = pg.pairwise_tukey(dv='score', between='group', data=values_to_test)
+        else:
+            log += "Using Games-Howell for post-hoc analysis.\n"
+            post_hoc_results = pg.pairwise_gameshowell(dv='score', between='group', data=values_to_test)
+
+        log += f"\n{post_hoc_results.to_string(index=False)}\n"
+    else:
+        log += "ANOVA was not significant. No post-hoc test performed.\n"
+
+
+    return post_hoc_results, log
