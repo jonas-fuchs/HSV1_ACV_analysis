@@ -1,15 +1,7 @@
 #!/usr/bin/env python3
 
 """
-# This contains the main analysis pipeline for the manuscript xy
-
-*short description:
-
-- folder structure
-- input data
-- how to run
-- output explanation
-
+# This contains the main analysis pipeline for the paper: TODO
 
 This code was written by Lena Jaki, as part of her PhD, and Dr. Jonas Fuchs.
 """
