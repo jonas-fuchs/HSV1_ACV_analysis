@@ -11,6 +11,7 @@ from matplotlib.lines import Line2D
 from scripts import helper_functions
 import matplotlib.pyplot as plt
 import pandas as pd
+from scipy.stats import gmean, gstd
 
 
 def parental_IC50(path, outdir):
@@ -19,8 +20,7 @@ def parental_IC50(path, outdir):
     """
     IC50 = pd.read_csv(path, sep='\t', header=0, index_col=0, decimal=',')
 
-    means = IC50.mean()
-    stds = IC50.std()
+    g_means = gmean(IC50)
 
     # Plot setup
     fig, ax = plt.subplots(figsize=(6, 2))
@@ -28,15 +28,15 @@ def parental_IC50(path, outdir):
     virus_names = []
 
     # Plot horizontal bars starting from -6
-    for i, (mean, std, name) in enumerate(zip(means, stds, IC50.columns)):
+    for i, (mean, name) in enumerate(zip(g_means, IC50.columns)):
         if name.endswith('_BAC'):
             bar_color = 'slateblue'
             virus_names.append(name[:-4])
         else:
-            bar_color = 'dimgrey'
+            bar_color = 'grey'
             virus_names.append(name)
 
-        ax.barh(i, mean, xerr=std, capsize=5, ec='black', linewidth=0.5, fc=bar_color)
+        ax.barh(i, mean, capsize=5, ec='black', linewidth=0.5, fc=bar_color)
 
     # Add scatter points for each replicate
     y = np.arange(len(IC50.columns))
@@ -50,7 +50,7 @@ def parental_IC50(path, outdir):
     ax.set_xlabel(r'$IC_{50}$')
     ax.invert_yaxis()
     ax.set_xscale('log')
-    ax.set_xlim(right=10)
+    ax.set_xlim(left=0.005, right=30)
     # ax.legend()
     helper_functions.set_size(3.9, 1.5)
     sns.despine()
