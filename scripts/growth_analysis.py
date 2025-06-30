@@ -181,7 +181,7 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
             label = f'{label} pfu/ml'
         size_legend.append(
             Line2D([0], [0], marker='o', color='w', markerfacecolor='black', markersize=np.sqrt(10 * size), label=label,
-                   markeredgecolor='black' if size == 1 else None, alpha=0.3 if size == 1 else 1)
+                   markeredgecolor='black', markeredgewidth=0.5, alpha=0.3 if size == 1 else 1)
         )
     ax[1].legend(handles=color_patches + size_legend, loc='upper left', frameon=False, bbox_to_anchor=(1.05, 1))
 
