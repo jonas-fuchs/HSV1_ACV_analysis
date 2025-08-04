@@ -68,6 +68,7 @@ if __name__ == '__main__':
 
     # remember relevant stuff
     mutations_over_quantile_all = {}
+    counts_over_quantile_all = {}
     UL23_UL30_over_quantile = {'UL23':{}, 'UL30': {}}
     UL23_UL30_parental = {'UL23':{}, 'UL30': {}}
     mutation_patterns_all = {}
@@ -99,6 +100,7 @@ if __name__ == '__main__':
         quantile = seq_analysis.plot_variant_freq_per_genome(virus_dictionary, color_def, virus_name, show_legend=True if virus_name in ['K17+_UL23(P84L)_BAC', 'FR_resistant'] else False)
         print('\t -Getting mutations over quantile')
         mutations_over_quantile_all = seq_analysis.get_mutations_over_qauntile(virus_dictionary, virus_name, mutations_over_quantile_all, quantile)
+        counts_over_quantile_all = seq_analysis.get_mutations_over_qauntile(virus_dictionary, virus_name, counts_over_quantile_all, quantile, only_as=False)
         print('\t -Analysing mutational plasticity of genes in the parental viruses')
         seq_analysis.mutational_breath_parental(virus_name, genbank, virus_dictionary)
         print('\t -Getting amino acid mutations in UL23/UL30')
@@ -111,6 +113,7 @@ if __name__ == '__main__':
         mutation_patterns_all[virus_name] = seq_analysis.analyse_patterns(virus_name, virus_dictionary)
     print('Creating heatmap for mutation counts per gene over quantile.')
     seq_analysis.plot_over_quantile_heatmap(mutations_over_quantile_all, color_def, all_virus_names)
+    seq_analysis.plot_mutations_over_quantile(counts_over_quantile_all, color_def)
     print('Comparing all UL23 and UL30 mutations to already published mutations.')
     seq_analysis.plot_ul23_ul30_mutations(UL23_UL30_over_quantile, UL23_UL30_parental)
     print('Plotting mutation enrichment over parental.')

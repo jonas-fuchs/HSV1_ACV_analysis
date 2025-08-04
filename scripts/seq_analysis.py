@@ -334,22 +334,39 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
     return quantile
 
 
-def get_mutations_over_qauntile(virus_dictionary:dict, virus_name: str, mutations_over_quantile_all:dict, quantile: float):
+def get_mutations_over_qauntile(virus_dictionary:dict, virus_name: str, mutations_over_quantile_all:dict, quantile: float, only_as: bool = True):
     """
     get all mutations over quantile and add to dict
     """
 
     concentrations = ['0_uM', '4_uM', '62_uM']
+    if not only_as:
+        mutations_over_quantile_all[virus_name] = {}
+
+
     for concentration in concentrations:
+
+        if not only_as:
+            mutations_over_quantile_all[virus_name][concentration] = []
         for replicate_idx, replicate in enumerate(virus_dictionary[concentration]):
-            rep_identifier = f"{virus_name}_{concentration}_rep{replicate_idx + 1}"
-            mutations_over_quantile_all[rep_identifier] = {}
+            if only_as:
+                rep_identifier = f"{virus_name}_{concentration}_rep{replicate_idx + 1}"
+                mutations_over_quantile_all[rep_identifier] = {}
+            else:
+                counts = 0
+
             for mutation, mutation_dict in replicate.items():
-                if mutation_dict['AF_diff'] >= quantile and mutation_dict['as mutation'] != 'NONE':
-                    if mutation_dict['protein'] not in mutations_over_quantile_all[rep_identifier]:
-                        mutations_over_quantile_all[rep_identifier][mutation_dict['protein']] = 1
-                    else:
-                        mutations_over_quantile_all[rep_identifier][mutation_dict['protein']] += 1
+                if only_as:
+                    if mutation_dict['AF_diff'] >= quantile and mutation_dict['as mutation'] != 'NONE':
+                        if mutation_dict['protein'] not in mutations_over_quantile_all[rep_identifier]:
+                            mutations_over_quantile_all[rep_identifier][mutation_dict['protein']] = 1
+                        else:
+                            mutations_over_quantile_all[rep_identifier][mutation_dict['protein']] += 1
+                else:
+                    if mutation_dict['AF_diff'] >= quantile:
+                        counts += 1
+            if not only_as:
+                mutations_over_quantile_all[virus_name][concentration].append(counts)
 
     return mutations_over_quantile_all
 
@@ -456,6 +473,57 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     sns.despine(left=True, bottom=True)
     plt.savefig('output/seq_analysis/mutation_per_gene_heatmap.pdf')
     plt.close()
+
+
+def plot_mutations_over_quantile(counts_over_quantile_all: dict, color_def: list):
+    fig, ax = plt.subplots(figsize=(14, 4))
+
+    virus_names = list(counts_over_quantile_all.keys())
+    concentrations = ['0_uM', '4_uM', '62_uM']
+    data = []
+
+    # Reorganize data for seaborn
+    for virus in virus_names:
+        for conc in concentrations:
+            values = counts_over_quantile_all[virus].get(conc, [])
+            for val in values:
+                data.append({
+                    'Virus': virus,
+                    'Concentration': conc,
+                    'MutationCount': val
+                })
+
+    df = pd.DataFrame(data)
+
+    # Create a color palette dictionary
+    palette = {conc: color_def[i] for i, conc in enumerate(concentrations)}
+
+    # Violin plot
+    sns.violinplot(
+        data=df,
+        x='Virus',
+        y='MutationCount',
+        hue='Concentration',
+        palette=palette,
+        split=False,
+        cut=0,
+        density_norm='width',
+        inner='box',
+        linewidth=1,
+        ax=ax
+    )
+
+    ax.set_ylabel("mutation counts over quantile")
+    ax.set_xlabel("")
+    ax.grid(True, axis='y', linestyle='--', alpha=0.5)
+
+    # Legend outside plot
+    ax.legend(title="Concentration", frameon=False, bbox_to_anchor=(1.01, 1), loc='upper left')
+    sns.despine()
+    plt.tight_layout()
+    plt.savefig('output/seq_analysis/mut_over_quantile.pdf')
+    plt.close()
+
 
 
 def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary: dict):
