@@ -169,7 +169,7 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
     # Create custom legend
     size_legend = []
     color_patches = [
-        Patch(facecolor=color_def[0], label="untreated", edgecolor='black', linewidth=0.5),
+        Patch(facecolor=color_def[0], label="mock", edgecolor='black', linewidth=0.5),
         Patch(facecolor=color_def[1], label="4 µM", edgecolor='black', linewidth=0.5),
         Patch(facecolor=color_def[2], label="62 µM", edgecolor='black', linewidth=0.5)
     ]

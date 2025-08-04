@@ -309,7 +309,7 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
                   legend=False, jitter=True, size=4)
     # custom legend
     if show_legend:
-        custom_legend_labels = ['0 µM', '4 µM', '62 µM']
+        custom_legend_labels = ['mock', '4 µM', '62 µM']
         custom_legend_colors = color_def
         concentration_handles = [
             Patch(color=color, label=label)
@@ -439,7 +439,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
 
     x_tick_legend = [
         Line2D([0], [0], color='slateblue', lw=4, label='BAC-derived'),
-        Line2D([0], [0], color='black', lw=4, label='Isolate'),
+        Line2D([0], [0], color='black', lw=4, label='isolate'),
     ]
 
     # create a custom legend
@@ -476,7 +476,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
 
 
 def plot_mutations_over_quantile(counts_over_quantile_all: dict, color_def: list):
-    fig, ax = plt.subplots(figsize=(14, 4))
+    fig, ax = plt.subplots(figsize=(14, 3))
 
     virus_names = list(counts_over_quantile_all.keys())
     concentrations = ['0_uM', '4_uM', '62_uM']
@@ -488,15 +488,15 @@ def plot_mutations_over_quantile(counts_over_quantile_all: dict, color_def: list
             values = counts_over_quantile_all[virus].get(conc, [])
             for val in values:
                 data.append({
-                    'Virus': virus,
-                    'Concentration': conc,
+                    'Virus': virus.replace('_BAC', '').replace('_', ' '),
+                    'Concentration': conc.replace('0_uM', 'mock').replace('_', ' ').replace('u', 'µ'),
                     'MutationCount': val
                 })
 
     df = pd.DataFrame(data)
 
     # Create a color palette dictionary
-    palette = {conc: color_def[i] for i, conc in enumerate(concentrations)}
+    palette = {conc: color_def[i] for i, conc in enumerate([x.replace('0_uM', 'mock').replace('_', ' ').replace('u', 'µ') for x in concentrations])}
 
     # Violin plot
     sns.violinplot(
@@ -518,12 +518,11 @@ def plot_mutations_over_quantile(counts_over_quantile_all: dict, color_def: list
     ax.grid(True, axis='y', linestyle='--', alpha=0.5)
 
     # Legend outside plot
-    ax.legend(title="Concentration", frameon=False, bbox_to_anchor=(1.01, 1), loc='upper left')
+    ax.legend(title="concentration", frameon=False, bbox_to_anchor=(1.01, 1), loc='upper left')
     sns.despine()
     plt.tight_layout()
     plt.savefig('output/seq_analysis/mut_over_quantile.pdf')
     plt.close()
-
 
 
 def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary: dict):
@@ -724,8 +723,8 @@ def plot_ul23_ul30_mutations(UL23_UL30_over_quantile: dict, UL23_UL30_parental:d
     }
 
     resistance_dict = {
-        'Resistant': 'o',
-        'Sensitive': 'v',
+        'resistant': 'o',
+        'sensitive': 'v',
         'not published': 's'
     }
 
