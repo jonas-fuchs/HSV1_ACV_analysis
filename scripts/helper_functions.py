@@ -5,7 +5,6 @@ some general helper functions
 import primer3
 import matplotlib.pyplot as plt
 from scipy import stats
-from statsmodels.stats.multicomp import pairwise_tukeyhsd
 import pingouin as pg
 import pandas as pd
 from os import listdir

@@ -13,7 +13,7 @@ import sys
 from os.path import exists, basename
 import requests
 # helper script
-from scripts import seq_analysis, growth_analysis, helper_functions
+from scripts import seq_analysis, growth_analysis, helper_functions, seq_analysis_passages
 # libs
 import pandas as pd
 
@@ -29,7 +29,7 @@ if __name__ == '__main__':
     if exists(output_dir):
         shutil.rmtree(output_dir)
     os.makedirs(output_dir)
-    for sub_dir in ['growth', 'seq_analysis', 'supplement', 'statistics']:
+    for sub_dir in ['growth', 'seq_analysis', 'supplement', 'statistics', 'seq_analysis_15_passages']:
         os.makedirs(os.path.join(output_dir, sub_dir))
     # download mutation db from zenodo
     print('Checking for resistance db...')
@@ -122,4 +122,27 @@ if __name__ == '__main__':
     seq_analysis.plot_mutation_types_per_virus(mutation_patterns_all)
     print('Plotting detected mutation patterns')
     seq_analysis.plot_seq_patterns(mutation_patterns_all)
+    print('Analysing cell culture passages.')
+    df_lists_cell_culture_passages = seq_analysis_passages.read_in_cell_culture_passages('data/Passaging/Line 1', 'data/Passaging/Line 2', 'data/Passaging/Line 3')
+    print('Tracking mutations over 15 passages and 3 lines.')
+    variant_track = seq_analysis_passages.track_variants_over_passages(df_lists_cell_culture_passages, table_of_published_mutations)
+    # apply filtering for line common, non-increasing mutations
+    print('Subsetting data for common mutations...')
+    variant_track_subset, dropped_keys = seq_analysis_passages.subset_variant_track(variant_track)
+    print(f'...excluded {len(dropped_keys)} of {len(variant_track_subset)} mutations')
+    print('Analysing overlap between lines pre and post filtering.')
+    seq_analysis_passages.plot_venn_diagramm(df_lists_cell_culture_passages, 'prior_filter')
+    seq_analysis_passages.plot_venn_diagramm(df_lists_cell_culture_passages, 'post_filter', dropped_keys)
+    print('Analysing variant frequency development pre and post filtering.')
+    seq_analysis_passages.plot_variant_freq_over_passages(variant_track, 'prior_filter')
+    seq_analysis_passages.plot_variant_freq_over_passages(variant_track_subset, 'post_filter')
+    print('Analysing variant frequency development pre and post filtering.')
+    seq_analysis_passages.plot_mutation_types(variant_track, 'prior_filter')
+    seq_analysis_passages.plot_mutation_types(variant_track_subset, 'post_filter')
+    print('Plotting TK/POL mutations that increase at least by 5-fold in their variant frequency')
+    seq_analysis_passages.plot_UL23_UL30_mutations_in_passages(variant_track)
+    print('Analysing first and last passage in which mutations were detected pre and post filtering.')
+    seq_analysis_passages.plot_sankey_passages(variant_track, 'prior_filter')
+    seq_analysis_passages.plot_sankey_passages(variant_track_subset, 'post_filter')
+
 

@@ -636,9 +636,9 @@ def find_mutations_in_db(mut_dict:dict, threshold: float, virus_name: str, table
                 output_dict[mutation_dict['protein']][sanitize_mutation] = {'effect': mutation_dict['effect'], 'position': int(re.findall('\d+', sanitize_mutation)[0]), 'unique viruses': set()}
             # check for published mutations and subset table
             if mutation_dict['protein'] == 'UL23':
-                subset = table_of_published_mutations[table_of_published_mutations['Gene'] == 'Thymidine Kinase']
+                subset = table_of_published_mutations[(table_of_published_mutations['Gene'] == 'Thymidine Kinase') & (table_of_published_mutations['Drug'] == 'Aciclovir')]
             else:
-                subset = table_of_published_mutations[table_of_published_mutations['Gene'] == 'DNA Polymerase']
+                subset = table_of_published_mutations[(table_of_published_mutations['Gene'] == 'DNA Polymerase') & (table_of_published_mutations['Drug'] == 'Aciclovir')]
 
             if sanitize_mutation in list(subset['AA change']):
                 output_dict[mutation_dict['protein']][sanitize_mutation]['resistance'] = subset[(subset['AA change'] == sanitize_mutation) & (subset['Drug'] == 'Aciclovir')]['Resistance'].iloc[0]
