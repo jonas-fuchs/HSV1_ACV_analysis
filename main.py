@@ -136,7 +136,7 @@ if __name__ == '__main__':
     print('Analysing variant frequency development pre and post filtering.')
     seq_analysis_passages.plot_variant_freq_over_passages(variant_track, 'prior_filter')
     seq_analysis_passages.plot_variant_freq_over_passages(variant_track_subset, 'post_filter')
-    print('Analysing variant frequency development pre and post filtering.')
+    print('Analysing mutation types pre and post filtering.')
     seq_analysis_passages.plot_mutation_types(variant_track, 'prior_filter')
     seq_analysis_passages.plot_mutation_types(variant_track_subset, 'post_filter')
     print('Plotting TK/POL mutations that increase at least by 5-fold in their variant frequency')

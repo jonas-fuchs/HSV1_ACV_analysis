@@ -317,10 +317,13 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
         ]
         quantile_handle = Line2D([0], [0], color=pdf_color, linestyle='--', linewidth=1, label='95 percentile')
         all_handles = concentration_handles + [quantile_handle]
-        ax.legend(handles=all_handles, frameon=False, loc='upper left', ncol=2)
+        ax.legend(handles=all_handles, frameon=False, loc='upper left', ncol=4, bbox_to_anchor=(0, 1.2))
     # general formatting
     ax.set_xticks(list(set(x_plot_2)), x_value_labels, rotation=45, ha='right')
     ax.axhline(y=quantile, xmin=0, linestyle="--", color=pdf_color, linewidth=1)
+    ax.text(
+        ax.get_xlim()[1] + 0.05, quantile, f"{round(quantile, 2)}",
+        va="center", ha="left")
     ax.set_ylim(bottom=0, top=1.05)
     ax.set_ylabel('Δ variant frequency')
 
@@ -476,7 +479,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
 
 
 def plot_mutations_over_quantile(counts_over_quantile_all: dict, color_def: list):
-    fig, ax = plt.subplots(figsize=(14, 3))
+    fig, ax = plt.subplots(figsize=(8, 3))
 
     virus_names = list(counts_over_quantile_all.keys())
     concentrations = ['0_uM', '4_uM', '62_uM']
@@ -495,21 +498,27 @@ def plot_mutations_over_quantile(counts_over_quantile_all: dict, color_def: list
 
     df = pd.DataFrame(data)
 
+    # calc statistics
+    for virus in set(df['Virus']):
+        df_temp = df[df['Virus'] == virus].drop(['Virus'], axis=1)
+        df_temp['row'] = df_temp.groupby('Concentration').cumcount()
+        df_temp = df_temp.pivot(index="row", columns="Concentration", values="MutationCount")
+        multiple_comp, log = helper_functions.calc_statistics(df_temp)
+        stat_file = f'output/statistics/{virus}_stats_over_quantile.txt'
+        with open(stat_file, 'w') as f:
+            print(log, file=f)
+
     # Create a color palette dictionary
     palette = {conc: color_def[i] for i, conc in enumerate([x.replace('0_uM', 'mock').replace('_', ' ').replace('u', 'µ') for x in concentrations])}
 
     # Violin plot
-    sns.violinplot(
+    sns.boxplot(
         data=df,
         x='Virus',
         y='MutationCount',
         hue='Concentration',
         palette=palette,
-        split=False,
-        cut=0,
-        density_norm='width',
-        inner='box',
-        linewidth=1,
+        showfliers=False,
         ax=ax
     )
 
