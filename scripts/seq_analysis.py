@@ -732,8 +732,8 @@ def plot_ul23_ul30_mutations(UL23_UL30_over_quantile: dict, UL23_UL30_parental:d
     }
 
     resistance_dict = {
-        'resistant': 'o',
-        'sensitive': 'v',
+        'Resistant': 'o',
+        'Sensitive': 'v',
         'not published': 's'
     }
 
