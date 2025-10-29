@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 
 """
-# This contains the main analysis pipeline for the paper: TODO
-
 This code was written by Lena Jaki, as part of her PhD, and Dr. Jonas Fuchs.
 """
 
@@ -50,8 +48,6 @@ if __name__ == '__main__':
             sys.exit('...download failed. Pls download manually from https://zenodo.org/records/15149867 and store in data/sequencing_results/mutation_db.xlsx')
 
     table_of_published_mutations = pd.concat([pd.read_excel('data/sequencing_results/mutation_db.xlsx', sheet_name='HSV-1 TK'), pd.read_excel('data/sequencing_results/mutation_db.xlsx', sheet_name='HSV-1 Pol')])
-
-
     # analyse IC50 parental
     print('Analysing IC50 for parental viruses')
     growth_analysis.parental_IC50('data/IC50/Parental.tabular', 'output/growth')

@@ -160,7 +160,7 @@ def growth_and_ic50(folder: str, ic50_dir: str, color_def: list, outdir: str, ma
     ax[1].plot(bars, range(len(bars)), c='black', linestyle='none', marker='o', markersize=3, markerfacecolor='white', markeredgecolor='black', markeredgewidth=0.5)
     ax[1].set_xscale('log')
     ax[1].set_xlim(right=max_IC50)
-    ax[1].set_xlabel(r'$IC_{50}$' + ' day 7')
+    ax[1].set_xlabel(r'$IC_{50}$' + ' day 7 [µM]')
     ax[1].tick_params(axis='y', which='both', length=0)
     # handle nan values
     for i, bar in enumerate(bars):
