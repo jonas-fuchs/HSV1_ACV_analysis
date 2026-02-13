@@ -945,7 +945,7 @@ def plot_seq_patterns(mutation_patterns_all: dict):
                 if pattern in ['gc', 'delta_g']:
                     data = sum(mutation_patterns_all[virus][mutation_type][pattern]) / mutation_patterns_all[virus][mutation_type]['total']
                 else:
-                    additional_data = sum(mutation_patterns_all[virus][mutation_type][pattern]) / len(mutation_patterns_all[virus][mutation_type][pattern])
+                    additional_data = sum(mutation_patterns_all[virus][mutation_type][pattern]) / len(mutation_patterns_all[virus][mutation_type][pattern]) if len(mutation_patterns_all[virus][mutation_type][pattern]) > 0 else None
                     data = len(mutation_patterns_all[virus][mutation_type][pattern]) / mutation_patterns_all[virus][mutation_type]['total'] * 100
                 main_y_values.append(data)
                 additional_y_values.append(additional_data)
