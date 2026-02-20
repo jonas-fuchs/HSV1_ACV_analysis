@@ -103,7 +103,7 @@ if __name__ == '__main__':
         concentrations = ['0_uM', '4_uM', '62_uM']
         for concentration in concentrations:
             for replicate in virus_dictionary[concentration]:
-                UL23_UL30_over_quantile = seq_analysis.find_mutations_in_db(replicate, quantile, virus_name, table_of_published_mutations, UL23_UL30_over_quantile)
+                UL23_UL30_over_quantile = seq_analysis.find_mutations_in_db(virus_dictionary[concentration][replicate], quantile, virus_name, table_of_published_mutations, UL23_UL30_over_quantile, replicate_identifier=replicate, concentration=concentration)
         UL23_UL30_parental = seq_analysis.find_mutations_in_db(virus_dictionary['reference'], 0, virus_name, table_of_published_mutations, UL23_UL30_parental, analyse_parental=False)
         print('\t -Checking mutational patterns at each mutation of the parental virus')
         mutation_patterns_all[virus_name] = seq_analysis.analyse_patterns(virus_name, virus_dictionary)

@@ -11,11 +11,15 @@ from os import listdir
 from os.path import isfile, join, isdir
 
 
-def get_files(mypath: str) -> list:
+def get_files(mypath: str, output_file_name: bool = False) -> list:
     """
     list alignment files
     :rtype: object
     """
+
+    if output_file_name:
+        return sorted([f for f in listdir(mypath) if isfile(join(mypath, f))])
+
     return sorted([f"{mypath}/{f}" for f in listdir(mypath) if isfile(join(mypath, f))])
 
 

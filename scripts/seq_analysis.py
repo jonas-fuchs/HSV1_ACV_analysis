@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-Here will be some info about this script in the future!
+Part of the analysis pipeline for the paper
 """
 
 
@@ -166,15 +166,13 @@ def create_virus_dictionary(virus_path: str, reference_path: str, cutoff: float,
 
     for concentration in helper_functions.list_folder_names(virus_path):
         concentration_folder_path = f'{virus_path}/{concentration}'  # define the concentration path
-        virus_dictionary[concentration] = []  # ini list for virus dictionary
+        virus_dictionary[concentration] = {}  # ini list for virus dictionary
         # read in each of the files and compare to reference
-        for file in helper_functions.get_files(concentration_folder_path):
+        for file, file_name in zip(helper_functions.get_files(concentration_folder_path), helper_functions.get_files(concentration_folder_path, True)):
+            rep_name = file_name.split('.')[0]
             sample = read_tabular(file, af_cutoff=cutoff, filter_as_effect=filter_as_effect, genbank=genbank, virus_name=virus_name)
-            virus_dictionary[concentration].append(
-                #sample
-                normalize_af_to_reference(reference=virus_dictionary['reference'],
-                                               sample=sample)
-            )
+            virus_dictionary[concentration][rep_name] = normalize_af_to_reference(reference=virus_dictionary['reference'], sample=sample)
+
 
     return virus_dictionary
 
@@ -186,8 +184,8 @@ def test_distributions(virus_dictionary: dict, virus_name: str):
     # Extract AF_diff values from the dictionary
     af_diff_all_replicates, data_distribution_fits = [], pd.DataFrame()
 
-    for dict_idx, entry in enumerate(virus_dictionary['0_uM']):
-        for mutation, details in entry.items():
+    for rep in virus_dictionary['0_uM']:
+        for mutation, details in virus_dictionary['0_uM'][rep].items():
             af_diff_all_replicates.append(details["AF_diff"])
 
     # Example data
@@ -251,8 +249,8 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
     # Extract AF_diff values from the dictionary
     af_diff_all_replicates = []
 
-    for dict_idx, entry in enumerate(virus_dictionary['0_uM']):
-        for mutation, details in entry.items():
+    for rep in virus_dictionary['0_uM']:
+        for mutation, details in virus_dictionary['0_uM'][rep].items():
             af_diff_all_replicates.append(details["AF_diff"])
 
     # Fit the lognormal distribution to the data
@@ -273,9 +271,9 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
             continue
         x_value_label = 1
         for replicate in virus_dictionary[concentration]:
-            for mutation in replicate:
+            for mutation in virus_dictionary[concentration][replicate]:
                 x_plot_2.append(x_value_counter)
-                y_value = replicate[mutation]['AF_diff']
+                y_value = virus_dictionary[concentration][replicate][mutation]['AF_diff']
                 y_values.append(y_value)
             x_value_labels.append(f'rep {x_value_label}')
             color_list.append(to_rgba(color, 1))
@@ -346,9 +344,7 @@ def get_mutations_over_qauntile(virus_dictionary:dict, virus_name: str, mutation
     if not only_as:
         mutations_over_quantile_all[virus_name] = {}
 
-
     for concentration in concentrations:
-
         if not only_as:
             mutations_over_quantile_all[virus_name][concentration] = []
         for replicate_idx, replicate in enumerate(virus_dictionary[concentration]):
@@ -358,9 +354,12 @@ def get_mutations_over_qauntile(virus_dictionary:dict, virus_name: str, mutation
             else:
                 counts = 0
 
-            for mutation, mutation_dict in replicate.items():
+            for mutation, mutation_dict in virus_dictionary[concentration][replicate].items():
                 if only_as:
                     if mutation_dict['AF_diff'] >= quantile and mutation_dict['as mutation'] != 'NONE':
+                        # Reviewer 2 comment - print out specific mutations and their frequency
+                        #if virus_name == 'F-Strain':
+                        #    print(f"{mutation_dict['as mutation']}\t{mutation_dict['protein']}\t{mutation_dict['AF_diff']}\t{mutation_dict['AF'] - mutation_dict['AF_diff']}")
                         if mutation_dict['protein'] not in mutations_over_quantile_all[rep_identifier]:
                             mutations_over_quantile_all[rep_identifier][mutation_dict['protein']] = 1
                         else:
@@ -381,7 +380,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     over_quantile_matrix = pd.DataFrame(mutations_over_quantile_all).fillna(0).astype(int)
     over_quantile_matrix = over_quantile_matrix.loc[natsorted(over_quantile_matrix.index)]
 
-    fig, ax = plt.subplots(figsize=(13, 7), nrows=2, height_ratios=[17, 1.5], sharex=True, gridspec_kw={'hspace': 0.01})
+    fig, ax = plt.subplots(figsize=(13, 10), nrows=2, height_ratios=[17, 1.5], sharex=True, gridspec_kw={'hspace': 0.01})
 
     # create the heatmap
     sns.heatmap(over_quantile_matrix, annot=False, fmt="d", cmap="Greys", ax=ax[0], cbar=False, linecolor='lightgrey', linewidths=0.5)
@@ -442,7 +441,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
 
     x_tick_legend = [
         Line2D([0], [0], color='slateblue', lw=4, label='BAC-derived'),
-        Line2D([0], [0], color='black', lw=4, label='isolate'),
+        Line2D([0], [0], color='black', lw=4, label='isolate-derived'),
     ]
 
     # create a custom legend
@@ -564,6 +563,27 @@ def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary:
             'n_mutations_syn': 0,
             'n_mutation_non_syn': 0
         }
+        if gene in ['UL23', 'UL30']:
+            gene_coverage_parts = []
+            for loc in locations:
+                gene_coverage_parts.append(
+                    coverage[(coverage['pos'] >= loc[0]) & (coverage['pos'] <= loc[1])]['coverage'].reset_index(drop=True)
+                )
+            if gene_coverage_parts:
+                gene_coverage = pd.concat(gene_coverage_parts, ignore_index=True)
+                x_positions = np.arange(1, len(gene_coverage) + 1)
+                fig_cov, ax_cov = plt.subplots(figsize=(6, 2.5))
+                ax_cov.plot(x_positions, gene_coverage.values, color='burlywood', linewidth=1)
+                ax_cov.fill_between(x_positions, gene_coverage.values, color='burlywood', alpha=0.3)
+                ax_cov.set_xlabel('position')
+                ax_cov.set_ylabel('coverage')
+                ax_cov.set_xlim(1, len(gene_coverage))
+                ax_cov.set_yscale('log')
+                ax_cov.set_ylim(bottom=1)
+                sns.despine()
+                plt.tight_layout()
+                plt.savefig(f'output/seq_analysis/{virus_name}_{gene}_coverage.pdf')
+                plt.close(fig_cov)
 
     for mutation in virus_dictionary['reference']:
         proteins = virus_dictionary['reference'][mutation]['protein']
@@ -616,7 +636,7 @@ def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary:
     plt.close()
 
 
-def find_mutations_in_db(mut_dict:dict, threshold: float, virus_name: str, table_of_published_mutations: pd.DataFrame, output_dict: dict, analyse_parental: bool = True):
+def find_mutations_in_db(mut_dict:dict, threshold: float, virus_name: str, table_of_published_mutations: pd.DataFrame, output_dict: dict, analyse_parental: bool = True, replicate_identifier: str = None, concentration: str = None) -> dict:
     """
 
     Compare mutations with db
@@ -638,11 +658,11 @@ def find_mutations_in_db(mut_dict:dict, threshold: float, virus_name: str, table
             if 'fsX' in sanitize_mutation:
                 sanitize_mutation = sanitize_mutation.replace('fsX', 'fsx')
             # edge case for mutation that will not match in db because UL30 is 2 amino acids shorter than ref used in db
-            if virus_name == 'FR_sensitive' and int(re.findall('\d+', sanitize_mutation)[0]) > 664:
+            if virus_name == 'FR_sensitive' and int(re.findall('\\d+', sanitize_mutation)[0]) > 664:
                 sanitize_mutation = re.sub(r'\d+', lambda match: str(int(match.group()) + 2), sanitize_mutation)
             # create a new dict
             if sanitize_mutation not in output_dict[mutation_dict['protein']]:
-                output_dict[mutation_dict['protein']][sanitize_mutation] = {'effect': mutation_dict['effect'], 'position': int(re.findall('\d+', sanitize_mutation)[0]), 'unique viruses': set()}
+                output_dict[mutation_dict['protein']][sanitize_mutation] = {'effect': mutation_dict['effect'], 'position': int(re.findall('\\d+', sanitize_mutation)[0]), 'unique viruses': set()}
             # check for published mutations and subset table
             if mutation_dict['protein'] == 'UL23':
                 subset = table_of_published_mutations[(table_of_published_mutations['Gene'] == 'Thymidine Kinase') & (table_of_published_mutations['Drug'] == 'Aciclovir')]
@@ -663,7 +683,7 @@ def find_mutations_in_db(mut_dict:dict, threshold: float, virus_name: str, table
                     (
                         True if mutation_dict['AF_diff'] != mutation_dict['AF'] else False,
                         (mutation_dict['AF'], mutation_dict['AF_diff']),
-                        virus_name
+                        virus_name, replicate_identifier, concentration
                     )
                 )
 
@@ -819,35 +839,36 @@ def plot_ul23_ul30_enrichment(UL23_UL30_over_quantile: dict):
     x_values, x_labels, current_x_value = [], [], 0
 
     fig, ax = plt.subplots(figsize=(15, 3.5))
+    with open('output/seq_analysis/UL23_UL30_mutation_enrichment.tabular', 'w') as f:
+        print('gene\tmutation\tpreviously published resistance\tvirus\tparental_frequency\tconcentration\treplicate\tdetected_frequency', file=f)
+        for gene in UL23_UL30_over_quantile:
+            for mut in UL23_UL30_over_quantile[gene]:
+                x_labels.append(f'{gene} ({mut})')
+                current_x_value += 2
+                x_values.append(current_x_value)
+                previous_strains = set()
 
-    for gene in UL23_UL30_over_quantile:
-        for mut in UL23_UL30_over_quantile[gene]:
-            x_labels.append(f'{gene} ({mut})')
-            current_x_value += 2
-            x_values.append(current_x_value)
-            previous_strains = set()
+                for rep in UL23_UL30_over_quantile[gene][mut]['present_in_parental']:
+                    if rep[1][0] >= rep[1][1]:
+                        y_value = rep[1][0] - rep[1][1]
+                    else:
+                        y_value = rep[1][0] + rep[1][1]
 
-            for rep in UL23_UL30_over_quantile[gene][mut]['present_in_parental']:
-                if rep[1][0] >= rep[1][1]:
-                    y_value = rep[1][0] - rep[1][1]
-                else:
-                    y_value = rep[1][0] + rep[1][1]
+                    y_value = y_value * 100
+                    y_value_2 = rep[1][0] * 100
+                    print(f"{gene}\t{mut}\t{UL23_UL30_over_quantile[gene][mut]['resistance']}\t{rep[2]}\t{y_value}\t{rep[4]}\t{rep[3]}\t{y_value_2}", file=f)
+                    if y_value == 0:
+                        y_value = 0.01
+                        if rep[2] not in previous_strains:
+                            y_value = 0.01 + 0.01 * len(previous_strains)
 
-                y_value = y_value * 100
-                y_value_2 = rep[1][0] * 100
+                    ax.scatter(current_x_value - 0.75, y_value, c='mediumblue' if y_value > 0.03 else 'grey', marker='s',
+                               edgecolors='black', s=50)
+                    ax.scatter(current_x_value + 0.75, y_value_2, c='lightsteelblue', marker='o', edgecolors='black', s=50)
+                    ax.plot([current_x_value - 0.75, current_x_value + 0.75], [y_value, y_value_2], c='black', zorder=-1,
+                            linewidth=0.5, linestyle='dashed')
 
-                if y_value == 0:
-                    y_value = 0.01
-                    if rep[2] not in previous_strains:
-                        y_value = 0.01 + 0.01 * len(previous_strains)
-
-                ax.scatter(current_x_value - 0.75, y_value, c='mediumblue' if y_value > 0.03 else 'grey', marker='s',
-                           edgecolors='black', s=50)
-                ax.scatter(current_x_value + 0.75, y_value_2, c='lightsteelblue', marker='o', edgecolors='black', s=50)
-                ax.plot([current_x_value - 0.75, current_x_value + 0.75], [y_value, y_value_2], c='black', zorder=-1,
-                        linewidth=0.5, linestyle='dashed')
-
-                previous_strains.add(rep[2])
+                    previous_strains.add(rep[2])
 
     ax.text(current_x_value, 0.05, s='detection limit')
 
@@ -958,6 +979,7 @@ def plot_seq_patterns(mutation_patterns_all: dict):
             multiple_comp, log = helper_functions.calc_statistics(y_values, mutation_types)
 
             fig, ax = plt.subplots(figsize=(3, 4))
+
             sns.stripplot(x=mutation_types,
                           y=y_values,
                           edgecolor='black',
@@ -1005,39 +1027,39 @@ def plot_seq_patterns(mutation_patterns_all: dict):
 
 def plot_mutation_types_per_virus(mutation_patterns_all: dict):
     """
-    Plot the distribution of mutation types per virus with swapped x and y axes.
+    Plot the distribution of mutation types per virus.
     :param mutation_patterns_all: dict with mutation patterns
     """
-    plt.figure(figsize=(10, 4))
+    plt.figure(figsize=(3, 5))
 
     legend = []
     bar_positions = []
     virus_labels = []
 
     for idx, virus in enumerate(mutation_patterns_all):
-        x_value = 0
+        y_value = 0
         total_number = mutation_patterns_all[virus]['INS']['total'] + mutation_patterns_all[virus]['DEL']['total'] + \
                        mutation_patterns_all[virus]['SNP']['total']
         for mutation_type, color in zip(['INS', 'DEL', 'SNP'], ['grey', 'steelblue', 'peru']):
             # for the first virus create the legend
             if virus == list(mutation_patterns_all.keys())[0]:
                 legend.append(mpatches.Patch(color=color, label=mutation_type))
-            new_x_value = mutation_patterns_all[virus][mutation_type]['total'] / total_number * 100
+            new_y_value = mutation_patterns_all[virus][mutation_type]['total'] / total_number * 100
             virus_sanitized = virus.replace('_BAC', ' (BAC)').replace('_', ' ')
-            plt.barh(virus_sanitized, new_x_value, left=x_value, color=color, edgecolor='black')
-            x_value += new_x_value
+            plt.bar(virus_sanitized, new_y_value, bottom=y_value, color=color, edgecolor='black')
+            y_value += new_y_value
 
         bar_positions.append(idx)
         virus_labels.append(virus_sanitized)
 
         # add total number
-        plt.text(100, virus_sanitized, f'n={total_number}  ', va='center', ha='right', color='white')
+        plt.text(idx, 50, f'n={total_number}', va='center', ha='center', color='white', rotation=90)
 
-    plt.legend(handles=legend, bbox_to_anchor=(0, 1.1), loc='upper left', frameon=False, ncol=3)
+    plt.legend(handles=legend, bbox_to_anchor=(0, 1.3), loc='upper left', frameon=False, ncol=1)
     sns.despine()
 
-    plt.xlabel('%')
-    plt.yticks(bar_positions, virus_labels)
+    plt.ylabel('%')
+    plt.xticks(bar_positions, virus_labels, rotation=45, ha='right')
     plt.tight_layout()
     plt.savefig('output/supplement/detected_mutation_types.pdf')
     plt.close()
