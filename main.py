@@ -108,7 +108,6 @@ if __name__ == '__main__':
         print('\t -Checking mutational patterns at each mutation of the parental virus')
         mutation_patterns_all[virus_name] = seq_analysis.analyse_patterns(virus_name, virus_dictionary)
     print('creating table for all UL23 and UL30 mutations found in the parental viruses')
-
     with open(f'{output_dir}/seq_analysis/parental_UL23_30_mutations.txt', 'w') as f:
         for gene in UL23_UL30_parental:
             for mutation in UL23_UL30_parental[gene]:
@@ -117,7 +116,6 @@ if __name__ == '__main__':
                     virus_string += f'{virus}, '
                 virus_string = virus_string[:-2]
                 print(f'{gene}\t{mutation}\t{UL23_UL30_parental[gene][mutation]['resistance']}\t{virus_string}', file=f)
-
     print('Creating heatmap for mutation counts per gene over quantile.')
     seq_analysis.plot_over_quantile_heatmap(mutations_over_quantile_all, color_def, all_virus_names)
     seq_analysis.plot_mutations_over_quantile(counts_over_quantile_all, color_def)

@@ -275,7 +275,8 @@ def plot_variant_freq_per_genome(virus_dictionary: dict, color_def: list, virus_
                 x_plot_2.append(x_value_counter)
                 y_value = virus_dictionary[concentration][replicate][mutation]['AF_diff']
                 y_values.append(y_value)
-            x_value_labels.append(f'rep {x_value_label}')
+            rep_name = replicate[4:].replace('_', '.')
+            x_value_labels.append(rep_name)
             color_list.append(to_rgba(color, 1))
             x_value_label += 1
             x_value_counter += 1
@@ -347,9 +348,9 @@ def get_mutations_over_qauntile(virus_dictionary:dict, virus_name: str, mutation
     for concentration in concentrations:
         if not only_as:
             mutations_over_quantile_all[virus_name][concentration] = []
-        for replicate_idx, replicate in enumerate(virus_dictionary[concentration]):
+        for replicate in virus_dictionary[concentration]:
             if only_as:
-                rep_identifier = f"{virus_name}_{concentration}_rep{replicate_idx + 1}"
+                rep_identifier = f"{virus_name}_{concentration}_{replicate.replace('_', '.').replace('rep.', '')}"
                 mutations_over_quantile_all[rep_identifier] = {}
             else:
                 counts = 0
@@ -380,7 +381,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     over_quantile_matrix = pd.DataFrame(mutations_over_quantile_all).fillna(0).astype(int)
     over_quantile_matrix = over_quantile_matrix.loc[natsorted(over_quantile_matrix.index)]
 
-    fig, ax = plt.subplots(figsize=(13, 10), nrows=2, height_ratios=[17, 1.5], sharex=True, gridspec_kw={'hspace': 0.01})
+    fig, ax = plt.subplots(figsize=(15, 10), nrows=2, height_ratios=[17, 1.5], sharex=True, gridspec_kw={'hspace': 0.01})
 
     # create the heatmap
     sns.heatmap(over_quantile_matrix, annot=False, fmt="d", cmap="Greys", ax=ax[0], cbar=False, linecolor='lightgrey', linewidths=0.5)
@@ -413,7 +414,7 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     for i, (pos, name) in enumerate(zip(virus_switch_pos, all_virus_names)):
         if i + 1 != len(virus_switch_pos):
             ax[0].vlines(x=pos, ymin=0, ymax=len(over_quantile_matrix.columns), colors='black', linewidth=1)
-            x_ticks.append(virus_switch_pos[i + 1] - (virus_switch_pos[i + 1] - pos) / 2)
+            x_ticks.append(virus_switch_pos[i + 1] - (virus_switch_pos[i + 1] - pos) / 2 + 0.001)
             ax[1].hlines(xmin=pos,
                          xmax=virus_switch_pos[i + 1] + 1,
                          y=0,
@@ -426,13 +427,23 @@ def plot_over_quantile_heatmap(mutations_over_quantile_all: dict, color_def: lis
     x_label_colors = []
     for name in all_virus_names:
         if name.endswith('_BAC'):
-            x_labels.append(name.rstrip('_BAC'))
+            x_labels.append(name.rstrip('_BAC').replace('_', ' '))
         else:
-            x_labels.append(name)
+            x_labels.append(name.replace('_', ' '))
+    # major ticks
+    ax[1].set_xticks(x_ticks, minor=False)
+    ax[1].set_xticklabels(x_labels, minor=False)
+    # minor ticks
+    ax[0].set_xticks(list(range(0,len(over_quantile_matrix.columns))), minor=True)
+    ax[1].set_xticklabels([x.split('_')[-1] for x in over_quantile_matrix.columns], minor=True, rotation=90, ha='left')
 
-    ax[1].set_xticks(x_ticks)
-    ax[1].set_xticks(x_ticks)
-    ax[1].set_xticklabels(x_labels)
+    ax[1].tick_params(axis='x', which='major', pad=20)
+    ax[0].tick_params(axis='x', which='both', length=0, bottom=False, top=False)
+    ax[1].tick_params(axis='x', which='both', length=0, bottom=False, top=False)
+    y_pos = np.arange(len(over_quantile_matrix.index))
+    ax[0].set_yticks(y_pos)
+    ax[0].set_yticklabels(over_quantile_matrix.index, va='top')
+    ax[0].tick_params(axis='y', which='major', length=0)
     ax[1].set_yticks([])
     ax[1].set_ylim(bottom=-0.5, top=1.5)
     for xtick, color in zip(ax[1].get_xticklabels(), x_label_colors):
@@ -563,7 +574,7 @@ def mutational_breath_parental(virus_name: str, genbank: dict, virus_dictionary:
             'n_mutations_syn': 0,
             'n_mutation_non_syn': 0
         }
-        if gene in ['UL23', 'UL30']:
+        if gene in ['UL23', 'UL30', 'RL1', 'RL2', 'RS1', 'UL10']:
             gene_coverage_parts = []
             for loc in locations:
                 gene_coverage_parts.append(
