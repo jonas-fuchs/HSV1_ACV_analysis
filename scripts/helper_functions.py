@@ -11,11 +11,15 @@ from os import listdir
 from os.path import isfile, join, isdir
 
 
-def get_files(mypath: str) -> list:
+def get_files(mypath: str, output_file_name: bool = False) -> list:
     """
     list alignment files
     :rtype: object
     """
+
+    if output_file_name:
+        return sorted([f for f in listdir(mypath) if isfile(join(mypath, f))])
+
     return sorted([f"{mypath}/{f}" for f in listdir(mypath) if isfile(join(mypath, f))])
 
 
@@ -163,7 +167,7 @@ def read_fasta(c_file):
     return seq_id, sequence
 
 
-def is_homopolymeric_run(sequence, position, min_length=3):
+def is_homopolymeric_run(sequence, position, min_length=4):
     """
     Check if pos is in homopolymer stretch
     """
@@ -274,12 +278,12 @@ def check_seq_patterns(mut_dict: dict, fasta_seq: str, position: int):
 
     # check gc
     mut_dict['gc'].append(calc_gc(position, fasta_seq, 10))
-    dinuc_repeats = is_repeat(position, fasta_seq, repeat_length=2, min_repeats=1)
+    dinuc_repeats = is_repeat(position, fasta_seq, repeat_length=2, min_repeats=3)
     if dinuc_repeats['is repeat']:
         mut_dict['dinucleotide_repeats_len'].append(dinuc_repeats['repeat count'])
         mut_dict['dinucleotide_repeats_type'].append(dinuc_repeats['repeat sequence'])
     else:
-        trinuc_repeats = is_repeat(position, fasta_seq, repeat_length=3, min_repeats=1)
+        trinuc_repeats = is_repeat(position, fasta_seq, repeat_length=3, min_repeats=2)
         if trinuc_repeats['is repeat']:
             mut_dict['trinucleotide_repeats_len'].append(trinuc_repeats['repeat count'])
             mut_dict['trinucleotide_repeats_type'].append(trinuc_repeats['repeat sequence'])

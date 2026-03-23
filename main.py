@@ -103,10 +103,19 @@ if __name__ == '__main__':
         concentrations = ['0_uM', '4_uM', '62_uM']
         for concentration in concentrations:
             for replicate in virus_dictionary[concentration]:
-                UL23_UL30_over_quantile = seq_analysis.find_mutations_in_db(replicate, quantile, virus_name, table_of_published_mutations, UL23_UL30_over_quantile)
+                UL23_UL30_over_quantile = seq_analysis.find_mutations_in_db(virus_dictionary[concentration][replicate], quantile, virus_name, table_of_published_mutations, UL23_UL30_over_quantile, replicate_identifier=replicate, concentration=concentration)
         UL23_UL30_parental = seq_analysis.find_mutations_in_db(virus_dictionary['reference'], 0, virus_name, table_of_published_mutations, UL23_UL30_parental, analyse_parental=False)
         print('\t -Checking mutational patterns at each mutation of the parental virus')
         mutation_patterns_all[virus_name] = seq_analysis.analyse_patterns(virus_name, virus_dictionary)
+    print('creating table for all UL23 and UL30 mutations found in the parental viruses')
+    with open(f'{output_dir}/seq_analysis/parental_UL23_30_mutations.txt', 'w') as f:
+        for gene in UL23_UL30_parental:
+            for mutation in UL23_UL30_parental[gene]:
+                virus_string = ''
+                for virus in UL23_UL30_parental[gene][mutation]['unique viruses']:
+                    virus_string += f'{virus}, '
+                virus_string = virus_string[:-2]
+                print(f'{gene}\t{mutation}\t{UL23_UL30_parental[gene][mutation]['resistance']}\t{virus_string}', file=f)
     print('Creating heatmap for mutation counts per gene over quantile.')
     seq_analysis.plot_over_quantile_heatmap(mutations_over_quantile_all, color_def, all_virus_names)
     seq_analysis.plot_mutations_over_quantile(counts_over_quantile_all, color_def)
